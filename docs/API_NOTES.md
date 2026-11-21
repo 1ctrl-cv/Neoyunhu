@@ -100,7 +100,7 @@ message Status { int64 request_id = 1; int32 code = 2; string msg = 3; }
 - JSON 响应中 `code == 1` 表示成功，其余为错误，提示信息在 `msg`。
 - 未登录时 code 为 `-101`（JSON）或 `2`（protobuf status）。
 
-## WS 登录（后续聊天功能会用到，本次未实现）
+## WS 登录（已实现）
 
 `wss://chat-ws-go.jwzhd.com/ws`，先发：
 
@@ -154,7 +154,7 @@ message Status { int64 request_id = 1; int32 code = 2; string msg = 3; }
 
 - 请求头 `token`，JSON 请求体 `{"chatId":"..."}`，响应 JSON `{"code":1,"msg":"success"}`。
 
-### WebSocket（尚未接入，下一阶段）
+### WebSocket（已接入：实时消息、撤回、草稿同步）
 
 `wss://chat-ws-go.jwzhd.com/ws`：连接后发送 JSON
 `{"seq":"...","cmd":"login","data":{"userId":"...","token":"...","platform":"windows","deviceId":"..."}}`，
@@ -218,7 +218,8 @@ message Status { int64 request_id = 1; int32 code = 2; string msg = 3; }
   - `stream_message`：`StreamMessage{msg_id=1,recv_id=2,chat_id=3,content=4}`，需要把 content 追加到最后一条消息。
   - `recall` 类命令名未在上游文档中写明（客户端兼容 cmd 含 recall/revoke 的情况，并同时兼容 `RecallMsg` 与稀疏 `PushMessage` 两种载荷）。
   - 其它已知：`heartbeat_ack`、`invite_apply`、`live_video_user_hang_up`（语音房间）。
-- 登录失败/未登录时服务端可能返回文本帧（如“数据不合法”）后断开；客户端忽略文本帧并按退避重连（1s→2s→…→30s）。
+- 登录失败/未登录时服务端可能返回文本帧（如“数据不合法”）后断开；客户端把文本帧视为服务端错误并断开，按退避重连（1s→2s→…→30s）。连接稳定 ≥30 秒后，退避会重置回 1 秒。
+- 客户端每次写都带 10 秒写超时；心跳写失败会主动关闭连接以触发重连，避免写阻塞导致连接假死。
 - 实测（2026-11-14）：真实账号可以完成握手、登录并保持心跳；探测窗口内服务端没有主动推送消息。
 
 ## 历史分页
@@ -255,7 +256,8 @@ message Status { int64 request_id = 1; int32 code = 2; string msg = 3; }
 3. 七牛直传：凭证形如 `AK:...`；从策略无法解析 bucket 时回退 `https://upload.qiniup.com`；multipart 字段 `token`、`key`、`file`，key 使用 `md5(文件)+扩展名`。
 4. 发送：图片消息 `content_type=2` + `content.image_url`；文件消息 `content_type=4` + `content.file_name/file_url/file_size`。
 5. 头像：上传图片后调用 `POST /v1/user/edit-avatar`（`EditAvatarRequest{url=2}`）。
-6. 缓存：下载的图片/视频缓存到 `~/.yhchat-tui/cache/`（sha256(URL)+扩展名，原子写入，图片 30MB / 视频 200MB 上限）。
+6. 缓存：下载的图片/视频缓存到 `~/.yhchat-tui/cache/`（sha256(URL)+扩展名，原子写入，图片 30MB / 视频 200MB 上限；同一 URL 串行下载，启动时按 512 MiB 淘汰，拒绝本机/内网 URL）。
+7. 上传：文件以流式 multipart 直传（不整体读入内存），单次上传超时 5 分钟。
 
 ## 草稿同步（WebSocket）
 
@@ -299,3 +301,6 @@ message Status { int64 request_id = 1; int32 code = 2; string msg = 3; }
 - **评论点赞/取消**：`POST /v1/community/comment/comment-like`，JSON `{"id":<评论ID>}`，切换语义；实测点赞后 `isLiked` 变为 "1"。
 - **删除评论/楼中楼**：`POST /v1/community/comment/delete`，JSON **`{"commentId":<评论ID>}`**（不是 `id`，用 `id` 会返回 400 请求参数错误）；实测删除成功。
 - 以上写操作已用临时文章/临时评论实测并清理：创建→编辑→删除文章、创建评论→点赞→取消→删除评论均成功；临时内容已删除。
+
+
+
