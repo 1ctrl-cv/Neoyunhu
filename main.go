@@ -25,6 +25,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"yhchat-tui/internal/api"
+	"yhchat-tui/internal/cache"
 	"yhchat-tui/internal/config"
 	"yhchat-tui/internal/logging"
 	"yhchat-tui/internal/tui"
@@ -75,6 +76,10 @@ func main() {
 	if server != "" {
 		client.BaseURL = server
 	}
+
+	// Keep the media cache bounded; this runs in the background so startup is
+	// not delayed by a large cache directory.
+	cache.PruneAsync(cache.DefaultMaxBytes)
 
 	program := tea.NewProgram(tui.New(client, store), tea.WithAltScreen(), tea.WithMouseCellMotion())
 	if _, runErr := program.Run(); runErr != nil {
