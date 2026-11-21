@@ -109,8 +109,9 @@ type homeModel struct {
 	userDataTabsFocus bool // focus is on the gender tabs
 
 	// multi-account state
-	accounts     []config.Account
-	accountIndex int
+	accounts             []config.Account
+	accountIndex         int
+	accountDeleteConfirm bool
 
 	userData *api.UserData
 
@@ -425,7 +426,13 @@ func (m homeModel) handleMenuKey(key string) (homeModel, tea.Cmd) {
 	case "c":
 		return m, func() tea.Msg { return openChatMsg{} }
 	case "l":
-		return m, logoutCmd(m.client, m.token)
+		// Never log out immediately from the menu: open the confirmation page
+		// so a stray keypress cannot clear the local token.
+		m.detail = detailLogoutConfirm
+		m.focus = profileDetail
+		m.errText = ""
+		m.okText = ""
+		return m, nil
 	case "q":
 		return m, tea.Quit
 	case "esc", "left":
@@ -511,6 +518,9 @@ func (m homeModel) handleDetailKey(key string, msg tea.KeyMsg) (homeModel, tea.C
 	}
 
 	if m.detail == detailAccounts {
+		if key != "d" {
+			m.accountDeleteConfirm = false
+		}
 		switch key {
 		case "up":
 			if m.accountIndex > 0 {
@@ -538,9 +548,16 @@ func (m homeModel) handleDetailKey(key string, msg tea.KeyMsg) (homeModel, tea.C
 			if m.accountIndex < 0 || m.accountIndex >= len(m.accounts) {
 				return m, nil
 			}
+			if !m.accountDeleteConfirm {
+				m.accountDeleteConfirm = true
+				m.okText = "再按一次 d 确认删除该账号"
+				return m, nil
+			}
+			m.accountDeleteConfirm = false
 			token := m.accounts[m.accountIndex].Token
 			return m, func() tea.Msg { return deleteAccountMsg{token: token} }
 		case "esc":
+			m.accountDeleteConfirm = false
 			m.detail = detailEmpty
 			m.focus = profileMenu
 			return m, nil
@@ -608,6 +625,13 @@ func (m homeModel) openDetail() (homeModel, tea.Cmd) {
 	m.okText = ""
 	m.userData = nil
 	m.focus = profileDetail
+	// Never leave form inputs from a previously opened detail behind: they
+	// would keep the keyboard focus and break the newly opened page.
+	m.fields = nil
+	m.fieldFocus = 0
+	m.addFriendTabsFocus = false
+	m.userDataTabsFocus = false
+	m.accountDeleteConfirm = false
 
 	switch item.Detail {
 	case detailUserData:
@@ -677,14 +701,6 @@ func (m *homeModel) applyFieldFocus() tea.Cmd {
 
 // cycleFormFocus moves the focus inside an open form.
 func (m homeModel) cycleFormFocus(delta int) (homeModel, tea.Cmd) {
-	if m.detail != detailFormAddFriend {
-		if len(m.fields) == 0 {
-			return m, nil
-		}
-		n := len(m.fields)
-		m.fieldFocus = ((m.fieldFocus+delta)%n + n) % n
-		return m, m.applyFieldFocus()
-	}
 	if m.detail == detailFormUserData {
 		// Gender tabs + three inputs: 0 = tabs, 1..3 = fields.
 		slot := 1 + m.fieldFocus
@@ -697,6 +713,14 @@ func (m homeModel) cycleFormFocus(delta int) (homeModel, tea.Cmd) {
 		if slot > 0 {
 			m.fieldFocus = slot - 1
 		}
+		return m, m.applyFieldFocus()
+	}
+	if m.detail != detailFormAddFriend {
+		if len(m.fields) == 0 {
+			return m, nil
+		}
+		n := len(m.fields)
+		m.fieldFocus = ((m.fieldFocus+delta)%n + n) % n
 		return m, m.applyFieldFocus()
 	}
 	// Add-friend dialog slots: 0 = type tabs, 1 = ID, 2 = verification message.
@@ -1084,7 +1108,7 @@ func (m homeModel) detailColumn(bodyH, width int) []string {
 			}
 			lines = append(lines, marker+style.Render(truncate(label, maxInt(8, width-3))))
 		}
-		lines = append(lines, "", hintStyle.Render(truncate(" Enter 切换 · a 添加账号 · d 删除账号 · Esc 返回", maxInt(8, width-2))))
+		lines = append(lines, "", hintStyle.Render(truncate(" Enter 切换 · a 添加账号 · d 删除账号（按两次确认） · Esc 返回", maxInt(8, width-2))))
 	case detailLogoutConfirm:
 		lines = append(lines, titleAccentStyle.Render("退出登录"), "")
 		lines = append(lines, hintStyle.Render(truncate("  Enter / l 确认退出并清除本地 token", maxInt(8, width-2))))
@@ -1622,7 +1646,7 @@ func (m homeModel) viewHints() string {
 			return "Enter 修改资料 · Esc 返回菜单 · Tab 切换焦点"
 		}
 		if m.detail == detailAccounts {
-			return "↑↓ 选择账号 · Enter 切换 · a 添加账号 · d 删除账号 · Esc 返回"
+			return "↑↓ 选择账号 · Enter 切换 · a 添加账号 · d 删除账号（按两次确认） · Esc 返回"
 		}
 		return "Enter 确认 · Esc 返回菜单 · Tab 切换焦点"
 	default:
