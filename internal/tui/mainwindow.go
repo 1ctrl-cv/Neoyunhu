@@ -144,9 +144,14 @@ func (m mainWindowModel) withUser(user *api.UserInfo) mainWindowModel {
 	return m
 }
 
-// resize records the terminal size.
+// resize records the terminal size and keeps textinput widths in sync so long
+// values scroll horizontally instead of wrapping the rendered layout.
 func (m mainWindowModel) resize(width, height int) mainWindowModel {
 	m.width, m.height = width, height
+	inner := m.innerWidth()
+	m.search.Width = maxInt(4, m.convPanelWidth(inner)-5)
+	m.input.Width = maxInt(4, m.chatWidth()-5)
+	m.overlayInput.Width = maxInt(4, inner-10)
 	return m
 }
 

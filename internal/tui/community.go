@@ -223,6 +223,11 @@ func (m communityModel) withUser(user *api.UserInfo) communityModel {
 // resize records the terminal size.
 func (m communityModel) resize(width, height int) communityModel {
 	m.width, m.height = width, height
+	inner := m.innerWidth()
+	m.commentInput.Width = maxInt(8, inner-10)
+	m.editorTitle.Width = maxInt(10, inner-4)
+	m.editorContent.SetWidth(maxInt(10, inner-2))
+	m.editorContent.SetHeight(maxInt(5, height-8))
 	return m
 }
 

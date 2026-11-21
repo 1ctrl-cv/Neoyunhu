@@ -147,6 +147,10 @@ func (m loginModel) start() (loginModel, tea.Cmd) {
 // resize records the terminal size.
 func (m loginModel) resize(width, height int) loginModel {
 	m.width, m.height = width, height
+	inputWidth := maxInt(4, width-2*chromePadX-5)
+	for _, input := range []*textinput.Model{&m.email, &m.password, &m.phone, &m.imageCode, &m.smsCode} {
+		input.Width = inputWidth
+	}
 	return m
 }
 
