@@ -220,9 +220,9 @@ func waitWSEventCmd(ws *api.WSClient) tea.Cmd {
 	return func() tea.Msg {
 		event, ok := <-ws.Events()
 		if !ok {
-			return wsEventMsg{closed: true}
+			return wsEventMsg{ws: ws, closed: true}
 		}
-		return wsEventMsg{event: event}
+		return wsEventMsg{ws: ws, event: event}
 	}
 }
 

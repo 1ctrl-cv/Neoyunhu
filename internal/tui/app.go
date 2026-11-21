@@ -138,6 +138,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.handleSwitchAccount(msg.token)
 
 	case addAccountMsg:
+		// The old account's realtime connection must be stopped before the
+		// login screen opens, otherwise its late "closed" event can clear the
+		// new account's WebSocket after the next successful login.
+		a.stopWS()
 		a.addingAccount = true
 		a.login = newLoginModel(a.client, a.store.Data).resize(a.width, a.height)
 		a.login.notice = "登录要添加的账号"
@@ -205,9 +209,20 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		var cmd tea.Cmd
 		a.chat, cmd = a.chat.Update(msg)
+		// Login can succeed while the profile request fails; start the
+		// realtime connection as soon as the profile arrives instead of
+		// leaving the session without push messages until restart.
+		if a.ws == nil && a.chat.user != nil && a.chat.user.Data != nil {
+			cmd = tea.Batch(cmd, a.startWS())
+		}
 		return a, cmd
 
 	case wsEventMsg:
+		// Ignore events from a WebSocket that has already been replaced (for
+		// example the old account's connection during add-account/login).
+		if msg.ws != nil && msg.ws != a.ws {
+			return a, nil
+		}
 		if msg.closed {
 			a.ws = nil
 			a.chat.ws = nil

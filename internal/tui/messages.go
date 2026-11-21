@@ -82,7 +82,10 @@ type chatUserMsg struct {
 }
 
 // wsEventMsg carries one realtime WebSocket event (or the closed signal).
+// ws identifies the client that produced the event so results from a replaced
+// connection cannot clear the state of a newer one.
 type wsEventMsg struct {
+	ws     *api.WSClient
 	event  api.WSEvent
 	closed bool
 }
