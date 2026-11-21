@@ -323,8 +323,15 @@ func TestLogoutFlow(t *testing.T) {
 	loginEmail(t, app)
 	openHomeScreen(t, app)
 
-	// Press "l" on the home screen.
-	cmd := sendKeyRunes(t, app, 'l')
+	// Press "l" on the home screen: it opens the confirmation page instead of
+	// logging out immediately.
+	if cmd := sendKeyRunes(t, app, 'l'); cmd != nil {
+		t.Fatal("logout shortcut should only open the confirmation page")
+	}
+	if app.home.detail != detailLogoutConfirm {
+		t.Fatalf("detail = %v, want logout confirmation", app.home.detail)
+	}
+	cmd := sendKey(t, app, tea.KeyEnter)
 	msg := waitFor[logoutDoneMsg](t, cmd)
 	if msg.err != nil {
 		t.Fatalf("logout error: %v", msg.err)
