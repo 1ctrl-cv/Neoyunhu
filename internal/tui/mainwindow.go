@@ -1586,7 +1586,7 @@ func (m mainWindowModel) handleMouse(msg tea.MouseMsg) (mainWindowModel, tea.Cmd
 		}
 		row := y - 2
 		index := m.convOffset + row/2
-		if row >= 0 && index >= 0 && index < len(m.filtered) {
+		if row >= 0 && row < m.conversationViewportHeight() && index >= 0 && index < len(m.filtered) {
 			m.saveConversationDraft()
 			m.selected = index
 			m.ensureVisibleSelection()
@@ -1760,31 +1760,30 @@ func (m mainWindowModel) conversationLines(bodyH, width int) []string {
 	// separator under the search box.
 	lines = append(lines, strings.Split(searchStyle.Width(width).Render(search.View()), "\n")...)
 
-	// List area.
+	// List area: each conversation occupies two lines.
 	listH := maxInt(2, bodyH-3)
-	rows := make([]string, 0, len(m.filtered)*2)
-	for i, conv := range m.filtered {
-		rows = append(rows, m.conversationRow(conv, i == m.selected, width)...)
-	}
-	if len(rows) == 0 {
+	listLines := make([]string, 0, listH)
+	if len(m.filtered) == 0 {
 		empty := "暂无会话，按 r 刷新"
 		if m.search.Value() != "" {
 			empty = "没有匹配的会话"
 		}
-		rows = append(rows, hintStyle.Render(truncate(empty, width)))
-	}
-	if m.convOffset > len(rows)-1 {
-		m.convOffset = 0
-	}
-	offset := clamp(m.convOffset, 0, maxInt(0, len(rows)-1))
-	for i := 0; i < listH; i++ {
-		index := offset + i
-		if index < len(rows) {
-			lines = append(lines, padLine(rows[index], width))
-		} else {
-			lines = append(lines, "")
+		listLines = append(listLines, hintStyle.Render(truncate(empty, width)))
+	} else {
+		start := clamp(m.convOffset, 0, len(m.filtered)-1)
+		for i := start; i < len(m.filtered) && len(listLines) < listH; i++ {
+			for _, row := range m.conversationRow(m.filtered[i], i == m.selected, width) {
+				if len(listLines) >= listH {
+					break
+				}
+				listLines = append(listLines, padLine(row, width))
+			}
 		}
 	}
+	for len(listLines) < listH {
+		listLines = append(listLines, "")
+	}
+	lines = append(lines, listLines...)
 
 	// Status line.
 	lines = append(lines, m.conversationStatus(width))
