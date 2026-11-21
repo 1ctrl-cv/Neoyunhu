@@ -92,11 +92,11 @@ func screenChromeTop(width, height int, headerLeft, headerRight string, body []s
 }
 
 func screenChromeAligned(width, height int, headerLeft, headerRight string, body []string, hint string, topAligned bool) string {
-	if width < 8 {
-		width = 8
+	if width < 1 {
+		width = 1
 	}
-	if height < 5 {
-		height = 5
+	if height < 1 {
+		height = 1
 	}
 	padX := chromePadX
 	inner := width - 2*padX
@@ -105,7 +105,8 @@ func screenChromeAligned(width, height int, headerLeft, headerRight string, body
 		inner = width - 2*padX
 	}
 	if inner < 1 {
-		inner = 1
+		padX = 0
+		inner = width
 	}
 
 	lines := make([]string, 0, height)
@@ -153,5 +154,15 @@ func screenChromeAligned(width, height int, headerLeft, headerRight string, body
 	lines = append(lines, strings.Repeat(" ", padX)+
 		padLine(hintStyle.Render(truncate(hint, inner)), inner)+strings.Repeat(" ", padX))
 
+	// Never render more rows or wider rows than the terminal actually has.
+	if len(lines) > height {
+		lines = lines[:height]
+	}
+	for i := range lines {
+		lines[i] = padLine(lines[i], width)
+	}
+	for len(lines) < height {
+		lines = append(lines, strings.Repeat(" ", width))
+	}
 	return strings.Join(lines, "\n")
 }

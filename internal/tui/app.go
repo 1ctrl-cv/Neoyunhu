@@ -114,6 +114,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.route(msg)
 
 	case tea.MouseMsg:
+		if a.tooSmall() {
+			return a, nil
+		}
 		return a.route(msg)
 
 	case autoLoginMsg:
@@ -620,8 +623,17 @@ func (a *App) resetLogin(notice string) tea.Cmd {
 	return cmd
 }
 
+// tooSmall reports whether the terminal is too small for the full layout. A
+// dedicated message is shown instead of rendering (and hit-testing) a broken UI.
+func (a *App) tooSmall() bool {
+	return a.width > 0 && a.height > 0 && (a.width < 40 || a.height < 12)
+}
+
 // View implements tea.Model.
 func (a *App) View() string {
+	if a.tooSmall() {
+		return a.viewTooSmall()
+	}
 	switch a.screen {
 	case screenSplash:
 		return a.viewSplash()
@@ -636,6 +648,26 @@ func (a *App) View() string {
 	default:
 		return a.login.View()
 	}
+}
+
+// viewTooSmall renders a readable message for terminals below the supported
+// minimum size instead of overflowing the screen.
+func (a *App) viewTooSmall() string {
+	width, height := screenSize(a.width, a.height)
+	inner := width - 2*chromePadX
+	if inner < 8 {
+		inner = maxInt(1, width-2)
+	}
+	body := []string{
+		lipgloss.PlaceHorizontal(inner, lipgloss.Center, hintStyle.Render("终端窗口过小")),
+		lipgloss.PlaceHorizontal(inner, lipgloss.Center, hintStyle.Render("请调整到至少 40x12")),
+	}
+	return screenChrome(width, height,
+		titleAccentStyle.Render("▌ 云湖 TUI"),
+		subtitleStyle.Render("窗口过小"),
+		body,
+		"Ctrl+C 退出",
+	)
 }
 
 // viewSplash shows the startup token validation screen. It uses the same
