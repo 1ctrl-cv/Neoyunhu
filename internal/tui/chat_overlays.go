@@ -363,12 +363,18 @@ func (m mainWindowModel) handleOverlayKey(msg tea.KeyMsg) (mainWindowModel, tea.
 			}
 			return m, nil
 		case "pgup":
+			if m.groupInfo == nil {
+				return m, nil
+			}
 			if m.groupPage > 1 {
 				m.overlayLoading = true
 				return m, loadGroupPageCommand(m.client, m.token, m.groupInfo.GroupID, m.groupPage-1)
 			}
 			return m, nil
 		case "pgdown":
+			if m.groupInfo == nil {
+				return m, nil
+			}
 			hasMore := m.groupPage*50 < m.groupTotal ||
 				(m.groupTotal <= 0 && len(m.groupMembers) == 50)
 			if hasMore {
@@ -377,8 +383,19 @@ func (m mainWindowModel) handleOverlayKey(msg tea.KeyMsg) (mainWindowModel, tea.
 			}
 			return m, nil
 		case "r":
+			// Loading/retrying is allowed before groupInfo arrives; use the
+			// selected conversation id instead of dereferencing a nil group.
+			groupID := ""
+			if m.groupInfo != nil {
+				groupID = m.groupInfo.GroupID
+			} else if conv := m.selectedConv(); conv != nil {
+				groupID = conv.ChatID
+			}
+			if groupID == "" {
+				return m, nil
+			}
 			m.overlayLoading = true
-			return m, loadGroupCommand(m.client, m.token, m.groupInfo.GroupID)
+			return m, loadGroupCommand(m.client, m.token, groupID)
 		}
 		return m, nil
 
@@ -500,6 +517,10 @@ func (m mainWindowModel) openInfoOverlay() (mainWindowModel, tea.Cmd) {
 		m.overlayLoading = true
 		m.groupInfo = nil
 		m.groupMembers = nil
+		m.groupTotal = 0
+		m.groupPage = 0
+		m.overlayIndex = 0
+		m.overlayOffset = 0
 		return m, loadGroupCommand(m.client, m.token, conv.ChatID)
 	}
 	m.overlay = overlayUserProfile
