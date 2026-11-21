@@ -127,6 +127,7 @@ func newMainWindowModel(client *api.Client, token string, user *api.UserInfo) ma
 		focus:      focusConversations,
 		messages:   map[string][]api.Message{},
 		msgHasMore: map[string]bool{},
+		drafts:     map[string]string{},
 		spinner:    newSpinner(),
 		msgFollow:  true,
 	}
@@ -1109,6 +1110,9 @@ func (m *mainWindowModel) applyRemoteDraft(draft *api.DraftInput) {
 		m.input.SetValue(draft.Input)
 		m.okText = "已同步草稿"
 		return
+	}
+	if m.drafts == nil {
+		m.drafts = map[string]string{}
 	}
 	m.drafts[draft.ChatID] = draft.Input
 }
