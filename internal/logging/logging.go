@@ -173,6 +173,7 @@ type rotatingFile struct {
 	keepDays    int
 	keepBackups int
 	now         func() time.Time
+	closed      bool
 }
 
 // Path returns the active file path.
@@ -183,25 +184,37 @@ func (w *rotatingFile) Path() string {
 }
 
 // Write appends p, switching files when the day changes and rotating before the
-// active file exceeds its size limit.
+// active file exceeds its size limit. Transient open/rotate failures leave the
+// writer in a retryable state instead of permanently dropping every log line.
 func (w *rotatingFile) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.file == nil {
+	if w.closed {
 		return 0, errors.New("日志文件已关闭")
 	}
 	now := w.now()
 	if date := now.Format(dayFormat); date != w.date {
-		if err := w.file.Close(); err != nil {
-			return 0, err
+		if w.file != nil {
+			_ = w.file.Close()
+			w.file = nil
 		}
 		if err := w.openActiveLocked(now); err != nil {
 			return 0, err
 		}
 		w.cleanupLocked(now)
+	} else if w.file == nil {
+		// A previous open failed; try again instead of staying broken.
+		if err := w.openActiveLocked(now); err != nil {
+			return 0, err
+		}
 	}
 	if w.size > 0 && w.size+int64(len(p)) > w.max {
 		if err := w.rotateSizeLocked(); err != nil {
+			return 0, err
+		}
+	}
+	if w.file == nil {
+		if err := w.openActiveLocked(now); err != nil {
 			return 0, err
 		}
 	}
@@ -214,6 +227,7 @@ func (w *rotatingFile) Write(p []byte) (int, error) {
 func (w *rotatingFile) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.closed = true
 	if w.file == nil {
 		return nil
 	}
@@ -246,10 +260,11 @@ func (w *rotatingFile) openActiveLocked(now time.Time) error {
 // active file for the same day.
 func (w *rotatingFile) rotateSizeLocked() error {
 	if w.file != nil {
-		if err := w.file.Close(); err != nil {
+		err := w.file.Close()
+		w.file = nil
+		if err != nil {
 			return err
 		}
-		w.file = nil
 	}
 	_ = os.Remove(backupLogPath(w.dir, w.date, w.keepBackups))
 	for i := w.keepBackups - 1; i >= 1; i-- {
@@ -260,12 +275,16 @@ func (w *rotatingFile) rotateSizeLocked() error {
 		}
 	}
 	if err := os.Rename(activeLogPath(w.dir, w.date), backupLogPath(w.dir, w.date, 1)); err != nil {
-		// If renaming fails, keep appending rather than losing log lines.
+		// If renaming fails, keep appending rather than losing log lines, and
+		// resynchronize the tracked size with the file we actually reopened.
 		file, openErr := os.OpenFile(activeLogPath(w.dir, w.date), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 		if openErr != nil {
 			return openErr
 		}
 		w.file = file
+		if info, statErr := file.Stat(); statErr == nil {
+			w.size = info.Size()
+		}
 		return nil
 	}
 	file, err := os.OpenFile(activeLogPath(w.dir, w.date), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
