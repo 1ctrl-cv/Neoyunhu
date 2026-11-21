@@ -158,6 +158,7 @@ type communityModel struct {
 	postOffset      int
 	postDetail      *api.PostDetail
 	requestedPostID int64
+	articleCache    *articleMarkdownCache
 	postComments    []api.Comment
 	articleOffset   int
 	commentsTotal   int
@@ -204,7 +205,16 @@ func newCommunityModel(client *api.Client, token string) communityModel {
 		editorContent: contentArea,
 		editorFocus:   0,
 		spinner:       newSpinner(),
+		articleCache:  &articleMarkdownCache{},
 	}
+}
+
+// articleMarkdownCache keeps the rendered article body across frames. It is
+// shared through a pointer so the value-receiver View can populate it.
+type articleMarkdownCache struct {
+	content string
+	width   int
+	lines   []string
 }
 
 // Editor modes for the article editor.
@@ -380,6 +390,9 @@ func (m communityModel) Update(msg tea.Msg) (communityModel, tea.Cmd) {
 	case spinner.TickMsg:
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(msg)
+		if !(m.loading || m.editorSaving || m.commentPosting) {
+			return m, nil
+		}
 		return m, cmd
 
 	case communitiesLoadedMsg:
@@ -1839,6 +1852,26 @@ func (m communityModel) articleLines() []string {
 	return lines
 }
 
+// renderedArticleMarkdown caches the markdown rendering of the article body.
+func (m communityModel) renderedArticleMarkdown(width int) []string {
+	if m.postDetail == nil {
+		return nil
+	}
+	content := m.postDetail.Post.Content
+	renderWidth := maxInt(8, width-2)
+	cache := m.articleCache
+	if cache != nil && cache.content == content && cache.width == renderWidth {
+		return cache.lines
+	}
+	lines := renderMarkdown(content, renderWidth)
+	if cache != nil {
+		cache.content = content
+		cache.width = renderWidth
+		cache.lines = lines
+	}
+	return lines
+}
+
 // buildArticleLines renders the article and returns the line offset of every
 // rendered comment (used for comment selection/scrolling).
 func (m communityModel) buildArticleLines() ([]string, []int) {
@@ -1857,7 +1890,7 @@ func (m communityModel) buildArticleLines() ([]string, []int) {
 	lines = append(lines, hintStyle.Render(truncate(fmt.Sprintf("作者 %s · %s · 赞 %d · 评论 %d · 收藏 %d",
 		post.SenderNickname, post.CreateTimeText, post.LikeNum, post.CommentNum, post.CollectNum), maxInt(8, width))))
 	lines = append(lines, separator(width))
-	lines = append(lines, renderMarkdown(post.Content, width-2)...)
+	lines = append(lines, m.renderedArticleMarkdown(width)...)
 	lines = append(lines, "")
 
 	// Comments (top-level) and 楼中楼 replies.
@@ -1977,10 +2010,11 @@ func (m communityModel) viewHints() string {
 // markdown rendering
 
 var (
-	mdImageRe = regexp.MustCompile(`!\[([^\]]*)\]\(([^)]*)\)`)
-	mdLinkRe  = regexp.MustCompile(`\[([^\]]*)\]\(([^)]*)\)`)
-	mdBoldRe  = regexp.MustCompile(`\*\*([^*]+)\*\*`)
-	mdCodeRe  = regexp.MustCompile("`([^`]+)`")
+	mdImageRe       = regexp.MustCompile(`!\[([^\]]*)\]\(([^)]*)\)`)
+	mdLinkRe        = regexp.MustCompile(`\[([^\]]*)\]\(([^)]*)\)`)
+	mdBoldRe        = regexp.MustCompile(`\*\*([^*]+)\*\*`)
+	mdCodeRe        = regexp.MustCompile("`([^`]+)`")
+	mdOrderedListRe = regexp.MustCompile(`^(\d+)[.、]\s*`)
 )
 
 // renderMarkdown renders article content as plain terminal lines with light
@@ -2033,7 +2067,7 @@ func renderMarkdown(content string, width int) []string {
 			}
 			continue
 		}
-		if matched := regexp.MustCompile(`^(\d+)[.、]\s*`).FindStringSubmatch(trimmed); matched != nil {
+		if matched := mdOrderedListRe.FindStringSubmatch(trimmed); matched != nil {
 			text := renderInline(strings.TrimSpace(trimmed[len(matched[0]):]))
 			for _, part := range wrapText(matched[1]+". "+text, width) {
 				lines = append(lines, part)

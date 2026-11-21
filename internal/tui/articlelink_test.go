@@ -74,7 +74,10 @@ func TestChatArticleMessageMouseOpen(t *testing.T) {
 	lines := app.chat.messageLines()
 	height := app.chat.messageViewportHeight()
 	offset := maxInt(0, len(lines)-height)
-	start := app.chat.cacheStarts[len(app.chat.messages[conv.ChatID])-1]
+	if app.chat.renderCache == nil {
+		t.Fatal("render cache not initialized")
+	}
+	start := app.chat.renderCache.starts[len(app.chat.messages[conv.ChatID])-1]
 	row := start - offset
 	if row < 0 || row >= height {
 		row = height - 1

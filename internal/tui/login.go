@@ -237,6 +237,9 @@ func (m loginModel) Update(msg tea.Msg) (loginModel, tea.Cmd) {
 	case spinner.TickMsg:
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(msg)
+		if !(m.busy) {
+			return m, nil
+		}
 		return m, cmd
 
 	case captchaLoadedMsg:

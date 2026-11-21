@@ -194,6 +194,9 @@ func (m contactsModel) Update(msg tea.Msg) (contactsModel, tea.Cmd) {
 	case spinner.TickMsg:
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(msg)
+		if !(m.loading || m.processing) {
+			return m, nil
+		}
 		return m, cmd
 
 	case contactsLoadedMsg:
