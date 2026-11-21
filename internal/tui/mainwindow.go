@@ -419,6 +419,9 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 		if msg.user != nil {
 			m.user = msg.user
 		}
+		if msg.err != nil {
+			m.errText = "加载账号信息失败: " + api.FriendlyMessage(msg.err)
+		}
 		return m, nil
 
 	case forwardDoneMsg, searchDoneMsg, groupInfoLoadedMsg, userProfileLoadedMsg, imageSentMsg:
