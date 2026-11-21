@@ -194,7 +194,7 @@ func (m mainWindowModel) handleOverlayMessage(msg tea.Msg) (mainWindowModel, tea
 		m.overlayLoading = false
 		if msg.err != nil {
 			if api.IsSessionExpired(msg.err) {
-				return m, func() tea.Msg { return expiringTokenMsg{err: msg.err} }
+				return m, func() tea.Msg { return expiringTokenMsg{token: m.token, err: msg.err} }
 			}
 			m.overlayErr = api.FriendlyMessage(msg.err)
 			return m, nil
@@ -210,7 +210,7 @@ func (m mainWindowModel) handleOverlayMessage(msg tea.Msg) (mainWindowModel, tea
 		m.overlayLoading = false
 		if msg.err != nil {
 			if api.IsSessionExpired(msg.err) {
-				return m, func() tea.Msg { return expiringTokenMsg{err: msg.err} }
+				return m, func() tea.Msg { return expiringTokenMsg{token: m.token, err: msg.err} }
 			}
 			m.overlayErr = api.FriendlyMessage(msg.err)
 			return m, nil
@@ -235,7 +235,7 @@ func (m mainWindowModel) handleOverlayMessage(msg tea.Msg) (mainWindowModel, tea
 		m.overlayLoading = false
 		if msg.err != nil {
 			if api.IsSessionExpired(msg.err) {
-				return m, func() tea.Msg { return expiringTokenMsg{err: msg.err} }
+				return m, func() tea.Msg { return expiringTokenMsg{token: m.token, err: msg.err} }
 			}
 			m.overlayErr = api.FriendlyMessage(msg.err)
 			return m, nil

@@ -821,7 +821,7 @@ func (m communityModel) handleMouse(msg tea.MouseMsg) (communityModel, tea.Cmd) 
 func (m communityModel) handleLoadError(err error, prefix string) (communityModel, tea.Cmd) {
 	m.loading = false
 	if api.IsSessionExpired(err) {
-		return m, func() tea.Msg { return expiringTokenMsg{err: err} }
+		return m, func() tea.Msg { return expiringTokenMsg{token: m.token, err: err} }
 	}
 	logging.Error("%s: %v", prefix, err)
 	m.errText = prefix + ": " + api.FriendlyMessage(err)

@@ -277,7 +277,7 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 		m.loading = false
 		if msg.err != nil {
 			if api.IsSessionExpired(msg.err) {
-				return m, func() tea.Msg { return expiringTokenMsg{err: msg.err} }
+				return m, func() tea.Msg { return expiringTokenMsg{token: m.token, err: msg.err} }
 			}
 			m.errText = api.FriendlyMessage(msg.err)
 			return m, nil
@@ -293,7 +293,7 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 		m.loading = false
 		if msg.err != nil {
 			if api.IsSessionExpired(msg.err) {
-				return m, func() tea.Msg { return expiringTokenMsg{err: msg.err} }
+				return m, func() tea.Msg { return expiringTokenMsg{token: m.token, err: msg.err} }
 			}
 			m.errText = api.FriendlyMessage(msg.err)
 			return m, nil

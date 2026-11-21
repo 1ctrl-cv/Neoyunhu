@@ -452,7 +452,7 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 // handleErr shows an error; session expiry is forwarded to the App.
 func (m mainWindowModel) handleErr(err error, prefix string) tea.Cmd {
 	if api.IsSessionExpired(err) {
-		return func() tea.Msg { return expiringTokenMsg{err: err} }
+		return func() tea.Msg { return expiringTokenMsg{token: m.token, err: err} }
 	}
 	m.errText = prefix + ": " + api.FriendlyMessage(err)
 	return nil
