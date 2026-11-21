@@ -977,6 +977,7 @@ func (m mainWindowModel) openConversation(chatID string, chatType api.ChatType, 
 		return m, nil
 	}
 	m.search.SetValue("")
+	m.saveConversationDraft()
 	m.applyFilter()
 	index := -1
 	for i := range m.filtered {
@@ -1007,6 +1008,9 @@ func (m mainWindowModel) openConversation(chatID string, chatType api.ChatType, 
 	if index >= 0 {
 		m.selected = index
 		m.ensureVisibleSelection()
+	}
+	if conv := m.selectedConv(); conv != nil {
+		m.restoreConversationDraft(conv.ChatID)
 	}
 	m.setFocus(focusInput)
 	m.errText = ""
@@ -1450,8 +1454,43 @@ func (m *mainWindowModel) maybeSyncDraft() tea.Cmd {
 // moveSelectionWithDraft flushes the current draft and loads the new chat.
 func (m *mainWindowModel) moveSelectionWithDraft(delta int) tea.Cmd {
 	flush := m.draftFlushCmd()
+	m.saveConversationDraft()
 	m.moveSelection(delta)
+	if conv := m.selectedConv(); conv != nil {
+		m.restoreConversationDraft(conv.ChatID)
+	}
 	return tea.Batch(flush, m.ensureMessagesCmd())
+}
+
+// saveConversationDraft keeps the current input with its conversation and
+// clears per-conversation transient state before switching to another one.
+func (m *mainWindowModel) saveConversationDraft() {
+	if m.draftChatID != "" {
+		if m.drafts == nil {
+			m.drafts = map[string]string{}
+		}
+		if text := m.input.Value(); strings.TrimSpace(text) != "" {
+			m.drafts[m.draftChatID] = text
+		} else {
+			delete(m.drafts, m.draftChatID)
+		}
+	}
+	m.quoteMsg = nil
+	m.input.SetValue("")
+	m.draftChatID = ""
+}
+
+// restoreConversationDraft loads the stored draft for the newly selected chat.
+func (m *mainWindowModel) restoreConversationDraft(chatID string) {
+	m.draftChatID = chatID
+	if m.drafts == nil {
+		m.drafts = map[string]string{}
+	}
+	if draft, ok := m.drafts[chatID]; ok {
+		m.input.SetValue(draft)
+	} else {
+		m.input.SetValue("")
+	}
 }
 
 // moveMsgSelection moves the highlighted message and keeps it visible.
@@ -1520,8 +1559,7 @@ func (m mainWindowModel) handleMouse(msg tea.MouseMsg) (mainWindowModel, tea.Cmd
 		case x < listStart:
 			return m, nil
 		case x < chatStart:
-			m.moveSelection(delta)
-			return m, m.ensureMessagesCmd()
+			return m, m.moveSelectionWithDraft(delta)
 		default:
 			// Wheels move the selected message like ↑/↓ instead of scrolling the
 			// viewport independently.
@@ -1570,8 +1608,12 @@ func (m mainWindowModel) handleMouse(msg tea.MouseMsg) (mainWindowModel, tea.Cmd
 		row := y - 2
 		index := m.convOffset + row/2
 		if row >= 0 && index >= 0 && index < len(m.filtered) {
+			m.saveConversationDraft()
 			m.selected = index
 			m.ensureVisibleSelection()
+			if conv := m.selectedConv(); conv != nil {
+				m.restoreConversationDraft(conv.ChatID)
+			}
 			m.setFocus(focusConversations)
 			return m, m.ensureMessagesCmd()
 		}
