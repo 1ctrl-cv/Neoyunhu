@@ -213,6 +213,101 @@ func TestLoadMigratesLegacyConfig(t *testing.T) {
 	if migrated.Data.Token != "legacy-token" {
 		t.Fatalf("migrated token = %q", migrated.Data.Token)
 	}
+	// The legacy file must be removed once the new one is safely written.
+	if _, err := os.Stat(legacyPath); !os.IsNotExist(err) {
+		t.Fatalf("legacy config still exists after migration: %v", err)
+	}
+}
+
+// TestLoadCustomPathDoesNotMigrateLegacy ensures a custom -config path never
+// reads or removes secrets from the legacy/default location.
+func TestLoadCustomPathDoesNotMigrateLegacy(t *testing.T) {
+	home := t.TempDir()
+	legacyDir := t.TempDir()
+	t.Setenv("YHCHAT_CONFIG_DIR", "")
+	previousHome := userHomeDir
+	previousConfig := userConfigDir
+	userHomeDir = func() (string, error) { return home, nil }
+	userConfigDir = func() (string, error) { return legacyDir, nil }
+	t.Cleanup(func() {
+		userHomeDir = previousHome
+		userConfigDir = previousConfig
+	})
+
+	legacyPath := filepath.Join(legacyDir, AppName, "config.json")
+	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacyPath, []byte(`{"token":"legacy-token"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	custom := filepath.Join(t.TempDir(), "custom.json")
+	store, err := Load(custom)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if store.Data.Token != "" {
+		t.Fatalf("custom path inherited legacy token %q", store.Data.Token)
+	}
+	if _, statErr := os.Stat(legacyPath); statErr != nil {
+		t.Fatalf("legacy config was touched by a custom path load: %v", statErr)
+	}
+}
+
+// TestLoadReadFailureDoesNotOverwrite verifies that an unreadable config is not
+// replaced by an empty one (which used to silently drop the stored token).
+func TestLoadReadFailureDoesNotOverwrite(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Load(path)
+	if err == nil {
+		t.Fatal("expected a warning for an unreadable config path")
+	}
+	if store == nil {
+		t.Fatal("expected a usable store alongside the warning")
+	}
+	if store.Data.DeviceID == "" {
+		t.Fatal("expected an in-memory device id")
+	}
+	if saveErr := store.Save(); saveErr == nil {
+		t.Fatal("Save must refuse to overwrite an unreadable config")
+	}
+	entries, readErr := os.ReadDir(dir)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	for _, entry := range entries {
+		if entry.Name() != "config.json" {
+			t.Fatalf("unexpected file next to config path: %s", entry.Name())
+		}
+	}
+}
+
+// TestCorruptBackupScrubsPhone ensures config.json.bad cannot preserve a phone
+// number from an old, corrupted config.
+func TestCorruptBackupScrubsPhone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	raw := []byte(`{"token":"tok","lastMobile":"13800001234",`)
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil {
+		t.Fatal("expected a warning for corrupt config")
+	}
+	backup, err := os.ReadFile(path + ".bad")
+	if err != nil {
+		t.Fatalf("backup not created: %v", err)
+	}
+	if strings.Contains(string(backup), "13800001234") {
+		t.Fatalf("backup still contains a phone number: %s", backup)
+	}
+	if strings.Contains(string(backup), "lastMobile") {
+		t.Fatalf("backup still contains the phone field: %s", backup)
+	}
 }
 
 func TestLoadPurgesRememberedMobile(t *testing.T) {

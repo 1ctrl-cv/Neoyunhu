@@ -23,6 +23,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sync"
 )
 
 // AppName is used to build the config directory name.
@@ -64,6 +66,9 @@ type Config struct {
 type Store struct {
 	Path string
 	Data Config
+
+	mu       sync.Mutex
+	readOnly bool // the file could not be read; never overwrite it
 }
 
 // DefaultPath returns the config file path for the current user:
@@ -98,26 +103,40 @@ func legacyPath() string {
 // found in the legacy location is migrated to the new home directory location.
 // A corrupt file is moved aside (config.json.bad) and treated as empty, so the
 // TUI can always start. The device id is generated on first use.
+//
+// A read failure other than "file does not exist" (locked file, ACL, transient
+// I/O error) puts the store into read-only mode: the app can still run, but it
+// never writes back and therefore cannot wipe an existing config.
 func Load(path string) (*Store, error) {
+	isDefaultLocation := path == ""
 	if path == "" {
 		var err error
 		path, err = DefaultPath()
 		if err != nil {
 			return nil, err
 		}
+	} else if defaultPath, err := DefaultPath(); err == nil {
+		isDefaultLocation = filepath.Clean(defaultPath) == filepath.Clean(path)
 	}
 	s := &Store{Path: path}
 	var warn error
 
 	raw, err := os.ReadFile(path)
 	migrated := false
-	if errors.Is(err, os.ErrNotExist) {
-		// Migrate the legacy config location on first run after the move.
-		if legacy := legacyPath(); legacy != "" && legacy != path {
+	legacy := ""
+	legacyLoaded := false
+	if errors.Is(err, os.ErrNotExist) && isDefaultLocation {
+		// Migrate the legacy config location on first run after the move. Only
+		// the default location is migrated; a custom -config path must never
+		// read or delete another location's secrets.
+		if legacy = legacyTarget(path); legacy != "" {
 			if legacyRaw, legacyErr := os.ReadFile(legacy); legacyErr == nil {
 				raw = legacyRaw
 				err = nil
 				migrated = true
+				legacyLoaded = true
+			} else {
+				legacy = ""
 			}
 		}
 	}
@@ -125,18 +144,22 @@ func Load(path string) (*Store, error) {
 	case errors.Is(err, os.ErrNotExist):
 		// first run
 	case err != nil:
-		// Permission errors (restricted/sandboxed terminals) must not prevent the
-		// TUI from starting: behave like a fresh login and warn about the
-		// persistence problem instead of aborting.
-		warn = fmt.Errorf("读取配置失败（本次以未登录状态启动，登录状态可能无法保存）: %w", err)
+		// Permission/lock errors must not prevent the TUI from starting, but
+		// they also must not lead to an immediate overwrite of the existing
+		// (unreadable) file with an empty config.
+		warn = fmt.Errorf("读取配置失败（本次以只读模式启动，不会覆盖配置文件）: %w", err)
 		s.Data = Config{}
+		s.readOnly = true
 		err = nil
 	default:
 		if len(raw) > 0 {
 			if jsErr := json.Unmarshal(raw, &s.Data); jsErr != nil {
-				_ = os.WriteFile(path+".bad", raw, 0o600)
+				if backupErr := os.WriteFile(path+".bad", sanitizeConfigBackup(raw), 0o600); backupErr != nil {
+					warn = fmt.Errorf("配置文件已损坏，且备份失败: %v（解析错误: %w）", backupErr, jsErr)
+				} else {
+					warn = fmt.Errorf("配置文件已损坏，已备份为 %s.bad: %w", path, jsErr)
+				}
 				s.Data = Config{}
-				warn = fmt.Errorf("配置文件已损坏，已备份为 %s.bad: %w", path, jsErr)
 			}
 		}
 	}
@@ -157,38 +180,120 @@ func Load(path string) (*Store, error) {
 		s.Data.DeviceID = id
 		migrated = true
 	}
-	if migrated {
+	if migrated && !s.readOnly {
 		if saveErr := s.Save(); saveErr != nil {
 			// The app can still run with the in-memory config; only
 			// persistence is broken (e.g. read-only config directory).
 			if warn == nil {
 				warn = fmt.Errorf("配置无法保存到 %s: %w", path, saveErr)
 			}
+		} else if legacyLoaded {
+			// The new location now holds the migrated data; leaving the old
+			// file behind would keep the legacy token/phone fields on disk.
+			if removeErr := os.Remove(legacy); removeErr != nil && warn == nil {
+				warn = fmt.Errorf("旧配置已迁移，但删除 %s 失败: %w", legacy, removeErr)
+			}
 		}
 	}
 	return s, warn
 }
 
-// Save atomically writes the config file (0600) creating parent directories.
+// sanitizeConfigBackup removes legacy phone-number fields before the raw bytes
+// of a corrupt config are kept as config.json.bad. Corrupt JSON falls back to a
+// textual scrub so a phone number cannot be preserved by an unparseable file.
+func sanitizeConfigBackup(raw []byte) []byte {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err == nil {
+		delete(obj, "lastMobile")
+		delete(obj, "mobile")
+		if accountsRaw, ok := obj["accounts"]; ok {
+			var accounts []map[string]json.RawMessage
+			if aErr := json.Unmarshal(accountsRaw, &accounts); aErr == nil {
+				for _, account := range accounts {
+					delete(account, "mobile")
+				}
+				if cleaned, mErr := json.Marshal(accounts); mErr == nil {
+					obj["accounts"] = cleaned
+				}
+			}
+		}
+		if cleaned, mErr := json.MarshalIndent(obj, "", "  "); mErr == nil {
+			raw = cleaned
+		}
+	}
+	raw = configPhoneFieldRe.ReplaceAll(raw, []byte("[redacted]"))
+	raw = configFullPhoneRe.ReplaceAll(raw, []byte("[redacted]"))
+	raw = configMaskedPhoneRe.ReplaceAll(raw, []byte("[redacted]"))
+	return raw
+}
+
+var (
+	configPhoneFieldRe  = regexp.MustCompile(`"(?:lastMobile|mobile)"\s*:\s*(?:"[^"]*"|[^,}\s]+)`)
+	configFullPhoneRe   = regexp.MustCompile(`\b1[3-9][0-9]{9}\b`)
+	configMaskedPhoneRe = regexp.MustCompile(`\b1[3-9][0-9]\*{4}[0-9]{4}\b`)
+)
+
+// legacyTarget returns the legacy config location when it is relevant for the
+// given destination path.
+func legacyTarget(path string) string {
+	legacy := legacyPath()
+	if legacy == "" || legacy == path {
+		return ""
+	}
+	return legacy
+}
+
+// Save atomically writes the config file (0600). The file is fsynced before
+// the rename so a crash cannot leave a truncated config behind.
 func (s *Store) Save() error {
 	if s.Path == "" {
 		return errors.New("config: empty path")
 	}
-	if err := os.MkdirAll(filepath.Dir(s.Path), 0o700); err != nil {
+	if s.readOnly {
+		return errors.New("config: 配置以只读模式加载，未写入以避免覆盖原文件")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	dir := filepath.Dir(s.Path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("创建配置目录失败: %w", err)
 	}
 	raw, err := json.MarshalIndent(s.Data, "", "  ")
 	if err != nil {
 		return fmt.Errorf("序列化配置失败: %w", err)
 	}
-	tmp := s.Path + ".tmp"
-	if err := os.WriteFile(tmp, append(raw, '\n'), 0o600); err != nil {
+
+	tmp, err := os.CreateTemp(dir, ".config-*.tmp")
+	if err != nil {
+		return fmt.Errorf("创建临时配置文件失败: %w", err)
+	}
+	tmpName := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("设置配置文件权限失败: %w", err)
+	}
+	if _, err := tmp.Write(append(raw, '\n')); err != nil {
+		_ = tmp.Close()
 		return fmt.Errorf("写入配置失败: %w", err)
 	}
-	if err := os.Rename(tmp, s.Path); err != nil {
-		_ = os.Remove(tmp)
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("同步配置失败: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("关闭临时配置文件失败: %w", err)
+	}
+	if err := os.Rename(tmpName, s.Path); err != nil {
 		return fmt.Errorf("保存配置失败: %w", err)
 	}
+	cleanup = false
 	return nil
 }
 
