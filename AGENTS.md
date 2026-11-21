@@ -48,7 +48,7 @@ internal/api/                HTTP 客户端：登录、会话/消息、通讯录
                               + 手写 RFC6455 WebSocket 客户端（ws.go/ws_proto.go：实时消息、心跳、重连、草稿）
 internal/config/             token / 设备 ID / 多账号持久化（`~/.yhchat-tui/config.json`）
 internal/logging/            日志（`~/.yhchat-tui/log/`，按天分文件 + 单文件超过 5MB 再切分备份，保留最近 7 天；轮转参数为代码常量，无环境变量；主目录不可写时依次回退系统临时目录、当前目录）
-internal/cache/              媒体缓存（`~/.yhchat-tui/cache/`）
+internal/cache/              媒体缓存（`~/.yhchat-tui/cache/`；下载串行化、启动时按 512 MiB 淘汰、拒绝本机/内网 URL）
 internal/tui/                所有界面：app 根模型、登录页、聊天（mainwindow + chat_overlays）、通讯录、
                              社区、我的（home）、共享侧边栏（shell）、样式、快照测试
 internal/captchaimg/         图形验证码 → ANSI 半块字符渲染（含真实图片 fixture）
@@ -68,7 +68,7 @@ vendor/                      依赖（提交进仓库，离线构建）
 - 样式集中在 `internal/tui/styles.go`，不要在 View 里重复内联颜色。
 - **Bubble Tea textinput 的 placeholder 必须是 ASCII**：CJK placeholder 会触发 upstream 渲染 NUL 字节的 bug。
 - 页面统一通过 `internal/tui/shell.go` 的 `renderSidebar` 渲染侧边栏，通过 `switchSectionMsg` 切换页面；新增页面需同时更新 App 的 screen/路由/View 与 `TestViewFitsTerminal`。
-- 实时消息统一由 `internal/api.WSClient` 产生 `WSEvent`，App 通过 `wsEventMsg` 转发给聊天模型；测试中必须设置 `app.wsEnabled=false`，禁止建立真实 WebSocket 连接（WS 层测试使用本地假 TCP 服务器）。
+- 实时消息统一由 `internal/api.WSClient` 产生 `WSEvent`，App 通过 `wsEventMsg{ws: client, ...}` 转发给聊天模型；`wsEventMsg` 必须携带来源 client，App 只处理当前连接的事件/关闭信号。测试中必须设置 `app.wsEnabled=false`，禁止建立真实 WebSocket 连接（WS 层测试使用本地假 TCP 服务器）。
 - 时间格式必须使用 `timeNow` / `timeLocation`（`internal/tui/mainwindow.go`），测试会冻结时间保证快照确定性。
 - 鼠标：`main.go` 通过 `tea.WithMouseCellMotion()` 开启；各页面与聊天 overlay 在 Update 中处理 `tea.MouseMsg`，用 `shell.go` 的 `mouseBodyLocal` / `standardColumns` / `isLeftClick` / `wheelDelta` 做命中测试；overlay 支持右键关闭。新增可点击区域要同步加 `mouse_test.go` 用例。
 - 新增/修改 API 调用时：同步更新 `docs/API_NOTES.md`，并在 `internal/api/*_test.go` 加 protobuf fixture 测试。
@@ -76,15 +76,15 @@ vendor/                      依赖（提交进仓库，离线构建）
 
 ## 测试约定
 
-- 全部离线：使用 `internal/tui/helpers_test.go` 的 httptest mock server 与 `internal/api` 中的本地假 WebSocket 服务器；**禁止在测试中访问真实服务**。
+- 全部离线：使用 `internal/tui/helpers_test.go` 的 httptest mock server 与 `internal/api` 中的本地假 WebSocket 服务器；**禁止在测试中访问真实服务**。修改 `internal/cache` 时同步补下载串行化、URL 校验与容量清理测试。
 - 真实账号 token / 密码 / 短信码绝对不能出现在测试、日志、提交里；测试使用假 token（如 `test-token-1`）。
-- 界面变更必须同步 `internal/tui/testdata/snapshots/*.txt`（纯文本快照，`TestViewSnapshots` 逐字节比较）。
+- 界面变更必须同步 `internal/tui/testdata/snapshots/*.txt`（纯文本快照，`TestViewSnapshots` 逐字节比较；快照文件缺失会直接失败，需用 `UPDATE_SNAPSHOTS=1` 显式重建）。
 - 提交前必须全绿：`gofmt -l main.go internal tools` 为空、`go vet ./...`、`go test ./... -count=1`。
 
 ## 安全
 
 - 不提交 token/密码/个人配置；`dist/`、`.gopath/`、`.gocache/`、`.gomodcache/`、`_tools/` 已在 `.gitignore`。
-- 运行时 token 只保存在 `~/.yhchat-tui/config.json`（0600；Windows 为 `%USERPROFILE%\.yhchat-tui\config.json`），不打印到 UI/日志。**不保存手机号，也不在界面回填/显示手机号**（含掩码形式）；手机号只在当前登录请求中使用。
+- 运行时 token 只保存在 `~/.yhchat-tui/config.json`（Unix 下 0600；Windows 上权限位不生效，默认位置依赖 `%USERPROFILE%` 的目录 ACL，自定义 `-config` 路径需自行保护），不打印到 UI/日志。**不保存手机号，也不在界面回填/显示手机号**（含掩码形式）；手机号只在当前登录请求中使用。
 - 测试/文档只允许使用保留示例号 `13800000000`、`13800001234`（掩码形式 `138****1234`）；禁止从 `~/.yhchat-tui/config.json` 或真实账号界面复制手机号、邮箱、token 到任何文件、快照或提交信息（`internal/privacycheck` 测试会扫描仓库）。
 - 日志不得写入 token、消息正文或文件内容（当前只记录 HTTP 方法/路径/状态/耗时与 WS 生命周期/命令名）；媒体缓存只保存公开 CDN 内容。
 - 不要把用户的真实 token 硬编码进源码或测试。
@@ -102,6 +102,7 @@ vendor/                      依赖（提交进仓库，离线构建）
 - 上游 API 文档：`../yhchatAPI/src/api/v1/*.md`、`../yhchatAPI/src/full.proto`、`../yhchatAPI/src/api/wss/`
 - 本项目 API 实测记录：[`docs/API_NOTES.md`](docs/API_NOTES.md)
 - 登录里程碑独立验收报告：[`docs/VERIFICATION.md`](docs/VERIFICATION.md)
+
 
 
 

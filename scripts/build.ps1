@@ -20,8 +20,8 @@
 
 .PARAMETER Targets
     目标列表，逗号分隔，例如 "windows/amd64,linux/amd64"。
-    默认：windows/386、windows/amd64、windows/arm64、
-    linux/386、linux/amd64、linux/arm、linux/arm64、linux/loong64、linux/riscv64。
+    默认：windows/386、windows/amd64、windows/arm64、darwin/amd64、darwin/arm64、
+    linux/386、linux/amd64、linux/armv6、linux/armv7、linux/arm64、linux/loong64、linux/riscv64。
 
 .PARAMETER SkipChecks
     跳过 gofmt / go vet。
@@ -96,6 +96,7 @@ catch {
 finally {
     Pop-Location
 }
+
 
 
 
