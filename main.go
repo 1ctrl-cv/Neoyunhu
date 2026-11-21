@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"runtime/debug"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -32,6 +33,12 @@ import (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+// run is the real main. It returns an exit code instead of calling os.Exit so
+// deferred cleanup (flushing the log file) still runs.
+func run() (code int) {
 	var (
 		showVersion = flag.Bool("version", false, "打印版本号并退出")
 		configPath  = flag.String("config", "", "配置文件路径（默认: ~/.yhchat-tui/config.json）")
@@ -45,7 +52,7 @@ func main() {
 		fmt.Printf("  commit: %s\n", tui.Commit)
 		fmt.Printf("  built:  %s\n", tui.BuildTime)
 		fmt.Printf("  go:     %s %s/%s\n", runtime.Version(), runtime.GOOS, runtime.GOARCH)
-		return
+		return 0
 	}
 
 	if initErr := logging.Init(*debugLog); initErr != nil {
@@ -59,6 +66,14 @@ func main() {
 			tui.Version, tui.Commit, runtime.GOOS, runtime.GOARCH, serverOrDefault(*serverURL))
 	}
 
+	defer func() {
+		if r := recover(); r != nil {
+			logging.Error("程序 panic: %v\n%s", r, debug.Stack())
+			fmt.Fprintf(os.Stderr, "程序崩溃: %v\n", r)
+			code = 1
+		}
+	}()
+
 	server := *serverURL
 	if server == "" {
 		server = os.Getenv("YHCHAT_API_BASE")
@@ -68,7 +83,7 @@ func main() {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "配置提示: %v\n", err)
 		if store == nil {
-			os.Exit(1)
+			return 1
 		}
 	}
 
@@ -85,9 +100,10 @@ func main() {
 	if _, runErr := program.Run(); runErr != nil {
 		logging.Error("程序运行失败: %v", runErr)
 		fmt.Fprintf(os.Stderr, "程序运行失败: %v\n", runErr)
-		os.Exit(1)
+		return 1
 	}
 	logging.Info("正常退出")
+	return 0
 }
 
 // serverOrDefault returns the configured API base URL for logging.
