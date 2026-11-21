@@ -74,13 +74,10 @@ type mainWindowModel struct {
 	pendingMsgID  string
 
 	// One-entry render cache for the message history (large-list performance).
-	cacheLines    []string
-	cacheStarts   []int
-	cacheVersion  int
-	cacheChatID   string
-	cacheWidth    int
-	cacheSelected int
-	msgVersion    int
+	// Rendered message cache shared by all model copies (Bubble Tea passes the
+	// model by value, so a plain slice field would only update a copy).
+	renderCache *messageRenderCache
+	msgVersion  int
 
 	// Message operations (selection, quote, overlays, drafts).
 	overlay        chatOverlay
@@ -113,6 +110,18 @@ type mainWindowModel struct {
 	spinner              spinner.Model
 }
 
+// messageRenderCache holds the last rendered message lines for the selected
+// conversation. It is shared through a pointer so View (which receives a copy
+// of the model) can keep it warm across frames.
+type messageRenderCache struct {
+	lines    []string
+	starts   []int
+	version  int
+	chatID   string
+	width    int
+	selected int
+}
+
 // newMainWindowModel creates the chat window for a logged in account.
 func newMainWindowModel(client *api.Client, token string, user *api.UserInfo) mainWindowModel {
 	search := newTextInput("search chats", false, 64)
@@ -130,6 +139,7 @@ func newMainWindowModel(client *api.Client, token string, user *api.UserInfo) ma
 		drafts:       map[string]string{},
 		spinner:      newSpinner(),
 		msgFollow:    true,
+		renderCache:  &messageRenderCache{},
 	}
 	return m
 }
@@ -263,6 +273,9 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 	case spinner.TickMsg:
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(msg)
+		if !m.isBusy() {
+			return m, nil
+		}
 		return m, cmd
 
 	case conversationsLoadedMsg:
@@ -1328,6 +1341,14 @@ func (m mainWindowModel) conversationIndex(chatID string) int {
 	return -1
 }
 
+// isBusy reports whether any visible loading indicator is active. The spinner
+// only reschedules itself while something is loading, so an idle TUI no longer
+// redraws at 10Hz.
+func (m mainWindowModel) isBusy() bool {
+	return m.loadingConversations || m.loadingMessages || m.loadingOlder ||
+		m.sending || m.overlayLoading
+}
+
 // conversationPageSize returns how many conversations fit on screen.
 func (m mainWindowModel) conversationPageSize() int {
 	height := m.conversationViewportHeight()
@@ -1472,13 +1493,14 @@ func (m *mainWindowModel) ensureSelectedVisible() {
 		return
 	}
 	lines := m.messageLines()
-	if m.selectedMsg >= len(m.cacheStarts) {
+	if m.renderCache == nil || m.selectedMsg >= len(m.renderCache.starts) {
 		return
 	}
-	start := m.cacheStarts[m.selectedMsg]
+	starts := m.renderCache.starts
+	start := starts[m.selectedMsg]
 	end := len(lines)
-	if m.selectedMsg+1 < len(m.cacheStarts) {
-		end = m.cacheStarts[m.selectedMsg+1]
+	if m.selectedMsg+1 < len(starts) {
+		end = starts[m.selectedMsg+1]
 	}
 	height := m.messageViewportHeight()
 	maxOffset := maxInt(0, len(lines)-height)
@@ -1592,14 +1614,18 @@ func (m mainWindowModel) handleMouse(msg tea.MouseMsg) (mainWindowModel, tea.Cmd
 		}
 		clickedLine := y - viewportTop + offset
 		index := 0
-		for i, start := range m.cacheStarts {
+		var starts []int
+		if m.renderCache != nil {
+			starts = m.renderCache.starts
+		}
+		for i, start := range starts {
 			if start <= clickedLine {
 				index = i
 			} else {
 				break
 			}
 		}
-		if len(m.cacheStarts) > 0 {
+		if len(starts) > 0 {
 			m.selectedMsg = index
 			m.ensureSelectedVisible()
 			if message := m.selectedMessage(); message != nil {
@@ -1913,26 +1939,32 @@ func (m *mainWindowModel) messageLines() []string {
 	if conv == nil {
 		return nil
 	}
+	if m.renderCache == nil {
+		m.renderCache = &messageRenderCache{}
+	}
+	cache := m.renderCache
 	width := m.chatWidth()
-	if m.cacheLines != nil && m.cacheVersion == m.msgVersion &&
-		m.cacheChatID == conv.ChatID && m.cacheWidth == width &&
-		m.cacheSelected == m.selectedMsg {
-		return m.cacheLines
+	if cache.lines != nil && cache.version == m.msgVersion &&
+		cache.chatID == conv.ChatID && cache.width == width &&
+		cache.selected == m.selectedMsg {
+		return cache.lines
 	}
 	lines, starts := m.buildMessageLines(conv, width)
-	m.cacheLines = lines
-	m.cacheStarts = starts
-	m.cacheVersion = m.msgVersion
-	m.cacheChatID = conv.ChatID
-	m.cacheWidth = width
-	m.cacheSelected = m.selectedMsg
+	cache.lines = lines
+	cache.starts = starts
+	cache.version = m.msgVersion
+	cache.chatID = conv.ChatID
+	cache.width = width
+	cache.selected = m.selectedMsg
 	return lines
 }
 
 // invalidateMessageLines drops the render cache after history changes.
 func (m *mainWindowModel) invalidateMessageLines() {
 	m.msgVersion++
-	m.cacheLines = nil
+	if m.renderCache != nil {
+		m.renderCache.lines = nil
+	}
 }
 
 // removePendingMessage drops a locally pending message after delivery.

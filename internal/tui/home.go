@@ -266,6 +266,9 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 	case spinner.TickMsg:
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(msg)
+		if !(m.loading) {
+			return m, nil
+		}
 		return m, cmd
 
 	case tea.MouseMsg:
