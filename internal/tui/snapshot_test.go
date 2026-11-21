@@ -40,12 +40,9 @@ func (s *snapshotter) check(name, content string) {
 	}
 	want, err := os.ReadFile(path)
 	if err != nil {
-		// First run: create the snapshot so it can be reviewed and committed.
-		s.t.Logf("snapshot %s created (%d bytes)", name, len(content))
-		if writeErr := os.WriteFile(path, []byte(got), 0o644); writeErr != nil {
-			s.t.Fatalf("create snapshot %s: %v", name, writeErr)
-		}
-		return
+		// A missing snapshot must fail the test: silently creating it would
+		// hide an accidentally deleted snapshot in CI.
+		s.t.Fatalf("snapshot %s missing (%v); run with UPDATE_SNAPSHOTS=1 to create it", name, err)
 	}
 	// Normalize CRLF so a Windows checkout with core.autocrlf=true still
 	// compares equal (see .gitattributes).
