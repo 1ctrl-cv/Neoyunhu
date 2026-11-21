@@ -280,15 +280,19 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 		if msg.err != nil {
 			return m, m.handleErr(msg.err, "加载消息失败")
 		}
-		m.messages[msg.chatID] = msg.messages
+		// The response may arrive after the user switched conversations. Only
+		// the cached history is updated unconditionally; view state (selection,
+		// follow mode, offsets) is reset only for the still-selected chat.
+		merged := mergeLoadedMessages(msg.messages, m.messages[msg.chatID])
+		m.messages[msg.chatID] = merged
 		m.invalidateMessageLines()
 		m.msgHasMore[msg.chatID] = len(msg.messages) >= chatHistoryPageSize
 		m.lastLoadedChat = msg.chatID
-		m.errText = ""
-		m.msgFollow = true
-		m.msgOffset = 0
-		m.selectedMsg = len(msg.messages) - 1
 		if conv := m.selectedConv(); conv != nil && conv.ChatID == msg.chatID {
+			m.errText = ""
+			m.msgFollow = true
+			m.msgOffset = 0
+			m.selectedMsg = len(merged) - 1
 			m.draftChatID = msg.chatID
 			if draft, ok := m.drafts[msg.chatID]; ok && strings.TrimSpace(m.input.Value()) == "" {
 				m.input.SetValue(draft)
@@ -319,9 +323,17 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 			m.msgHasMore[msg.chatID] = false
 			return m, nil
 		}
-		oldLines := len(m.messageLines())
+		isCurrent := m.selectedConv() != nil && m.selectedConv().ChatID == msg.chatID
+		oldLines := 0
+		if isCurrent {
+			oldLines = len(m.messageLines())
+		}
 		m.messages[msg.chatID] = append(older, existing...)
 		m.invalidateMessageLines()
+		m.trimHistory(msg.chatID)
+		if !isCurrent {
+			return m, nil
+		}
 		if m.selectedMsg >= 0 {
 			m.selectedMsg += len(older)
 		}
@@ -369,7 +381,14 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 		if msg.err != nil {
 			m.errText = api.FriendlyMessage(msg.err)
 			if m.pendingText != "" {
-				m.input.SetValue(m.pendingText)
+				if conv := m.selectedConv(); conv != nil && conv.ChatID == msg.chatID {
+					m.input.SetValue(m.pendingText)
+				} else if m.drafts != nil {
+					// The user switched conversations while sending; keep the
+					// text with its own conversation instead of overwriting
+					// whatever is typed in the newly selected one.
+					m.drafts[msg.chatID] = m.pendingText
+				}
 			}
 			m.pendingText = ""
 			return m, nil
@@ -882,6 +901,9 @@ func (m mainWindowModel) clearDraftCmd(chatID string) tea.Cmd {
 
 // appendOwnMessage appends a locally sent message and updates the conversation
 // preview (the WebSocket echo will replace it in a later milestone).
+// appendOwnMessage appends a locally sent message and updates the conversation
+// preview. It never moves the cursor away from a different conversation the
+// user switched to while the send was in flight.
 func (m *mainWindowModel) appendOwnMessage(chatID, msgID, text string) {
 	nowMs := uint64(timeNow().UnixMilli())
 	own := api.Message{
@@ -895,8 +917,17 @@ func (m *mainWindowModel) appendOwnMessage(chatID, msgID, text string) {
 		own.Sender.ID = m.user.Data.ID
 		own.Sender.Name = m.user.Data.Name
 	}
+	active := m.selectedConv() != nil && m.selectedConv().ChatID == chatID
+	selectedBefore := ""
+	if conv := m.selectedConv(); conv != nil {
+		selectedBefore = conv.ChatID
+	}
 	m.messages[chatID] = append(m.messages[chatID], own)
-	m.msgFollow = true
+	m.trimHistory(chatID)
+	m.invalidateMessageLines()
+	if active {
+		m.msgFollow = true
+	}
 
 	for i := range m.conversations {
 		if m.conversations[i].ChatID != chatID {
@@ -912,6 +943,18 @@ func (m *mainWindowModel) appendOwnMessage(chatID, msgID, text string) {
 		break
 	}
 	m.applyFilter()
+	if !active {
+		if selectedBefore != "" {
+			for i, conv := range m.filtered {
+				if conv.ChatID == selectedBefore {
+					m.selected = i
+					break
+				}
+			}
+		}
+		m.ensureVisibleSelection()
+		return
+	}
 	for i, conv := range m.filtered {
 		if conv.ChatID == chatID {
 			m.selected = i
@@ -1900,6 +1943,42 @@ func (m *mainWindowModel) removePendingMessage(chatID, pendingID string) {
 	}
 	m.messages[chatID] = kept
 	m.invalidateMessageLines()
+}
+
+// mergeLoadedMessages merges a freshly loaded page with local messages that
+// arrived while the request was in flight (pending sends and WS pushes newer
+// than the page). Older pages already in memory are intentionally dropped,
+// because a fresh load means "latest page only".
+func mergeLoadedMessages(server, local []api.Message) []api.Message {
+	if len(local) == 0 {
+		return server
+	}
+	seen := make(map[string]bool, len(server))
+	var maxTs uint64
+	for _, message := range server {
+		if message.MsgID != "" {
+			seen[message.MsgID] = true
+		}
+		if message.TimestampMs > maxTs {
+			maxTs = message.TimestampMs
+		}
+	}
+	var extra []api.Message
+	for _, message := range local {
+		if message.MsgID == "" || seen[message.MsgID] {
+			continue
+		}
+		if message.Pending || message.TimestampMs > maxTs {
+			extra = append(extra, message)
+		}
+	}
+	if len(extra) == 0 {
+		return server
+	}
+	out := make([]api.Message, 0, len(server)+len(extra))
+	out = append(out, server...)
+	out = append(out, extra...)
+	return out
 }
 
 // trimHistory bounds the in-memory history per conversation.
