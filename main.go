@@ -20,8 +20,10 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -86,6 +88,9 @@ func run() (code int) {
 			return 1
 		}
 	}
+	if runtime.GOOS == "windows" && !pathUnderHome(store.Path) {
+		fmt.Fprintln(os.Stderr, "安全提示: Windows 上 0600 权限位不生效；自定义配置路径不在用户主目录下，请自行限制目录访问权限。")
+	}
 
 	client := api.New(store.Data.DeviceID)
 	if server != "" {
@@ -115,4 +120,21 @@ func serverOrDefault(configured string) string {
 		return env
 	}
 	return api.DefaultBaseURL
+}
+
+// pathUnderHome reports whether path resides inside the user's home directory.
+func pathUnderHome(path string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" || path == "" {
+		return false
+	}
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(home, absPath)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
