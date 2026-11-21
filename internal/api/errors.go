@@ -30,13 +30,17 @@ func (e *APIError) Error() string {
 }
 
 // IsSessionExpired reports whether err means the stored token is no longer
-// valid. The API uses JSON code -101 and protobuf status code 2 for this.
+// valid. The API uses JSON code -101, protobuf status code 2 and HTTP 401/403
+// for this.
 func IsSessionExpired(err error) bool {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) {
 		return false
 	}
 	if apiErr.Code == -101 || apiErr.Code == 2 {
+		return true
+	}
+	if apiErr.HTTPStatus == 401 || apiErr.HTTPStatus == 403 {
 		return true
 	}
 	return strings.Contains(apiErr.Msg, "未登录")
@@ -51,6 +55,11 @@ func FriendlyMessage(err error) string {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
 		if apiErr.HTTPStatus != 0 {
+			// Prefer the server's own message; it is usually actionable
+			// ("验证码错误", "请求参数错误", …).
+			if apiErr.Msg != "" && apiErr.Msg != "服务器返回错误" {
+				return fmt.Sprintf("%s (HTTP %d)", apiErr.Msg, apiErr.HTTPStatus)
+			}
 			return fmt.Sprintf("服务器请求失败 (HTTP %d)", apiErr.HTTPStatus)
 		}
 		if apiErr.Msg != "" {

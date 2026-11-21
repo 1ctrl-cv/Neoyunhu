@@ -159,14 +159,21 @@ func NewMessageID() (string, error) { return newMessageID() }
 
 // sortMessagesChronologically orders messages by sequence (falling back to the
 // millisecond timestamp) so the chat view renders oldest first regardless of
-// the order the server returned.
+// the order the server returned. Messages without a sequence sort after those
+// with one, which keeps the comparator a strict weak ordering.
 func sortMessagesChronologically(messages []Message) {
 	sort.SliceStable(messages, func(i, j int) bool {
 		a, b := messages[i], messages[j]
-		if a.MsgSeq != 0 && b.MsgSeq != 0 {
+		if a.MsgSeq != b.MsgSeq {
+			if a.MsgSeq == 0 {
+				return false
+			}
+			if b.MsgSeq == 0 {
+				return true
+			}
 			return a.MsgSeq < b.MsgSeq
 		}
-		if a.TimestampMs != 0 && b.TimestampMs != 0 {
+		if a.TimestampMs != b.TimestampMs {
 			return a.TimestampMs < b.TimestampMs
 		}
 		return false

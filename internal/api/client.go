@@ -258,9 +258,14 @@ func (c *Client) doRaw(ctx context.Context, method, path, token, contentType str
 	defer func() { _ = resp.Body.Close() }()
 	logging.Debug("HTTP %s %s -> %d（%s）", method, path, resp.StatusCode, logging.Duration(started))
 
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxBodyBytes)+1))
 	if err != nil {
 		return nil, resp.Header, fmt.Errorf("读取响应失败: %w", err)
+	}
+	if len(raw) > maxBodyBytes {
+		return nil, resp.Header, &APIError{
+			Msg: fmt.Sprintf("服务器响应过大（超过 %d MB）", maxBodyBytes>>20),
+		}
 	}
 	if resp.StatusCode != http.StatusOK {
 		// Try to surface the API's own message even on non-200 responses.

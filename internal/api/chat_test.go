@@ -513,6 +513,21 @@ func TestSortMessagesChronologically(t *testing.T) {
 	if seqMessages[0].MsgID != "a" {
 		t.Fatalf("seq order: %+v", seqMessages)
 	}
+
+	// Mixed messages must satisfy a strict order: messages without a sequence
+	// sort after sequenced ones, regardless of timestamps.
+	mixed := []Message{
+		{MsgID: "no-seq-new", TimestampMs: 999},
+		{MsgID: "seq-100", MsgSeq: 100, TimestampMs: 10},
+		{MsgID: "seq-50", MsgSeq: 50, TimestampMs: 500},
+	}
+	sortMessagesChronologically(mixed)
+	want := []string{"seq-50", "seq-100", "no-seq-new"}
+	for i, id := range want {
+		if mixed[i].MsgID != id {
+			t.Fatalf("mixed order = %+v, want %v", mixed, want)
+		}
+	}
 }
 
 // keep time import used if future fixtures need timestamps
