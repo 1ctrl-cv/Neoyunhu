@@ -101,7 +101,7 @@ func usageText() string {
 
 选项:
   -version <版本>   版本号（默认取 git tag，否则 0.1.0-dev+<commit>）
-  -out <目录>       输出目录（默认 <仓库>/dist）
+  -out <目录>       输出目录（默认 <仓库>/dist；清理时只删除旧的 yhchat-tui-* 可执行文件）
   -targets <列表>   目标列表，逗号或空格分隔，默认:
                     windows/386 windows/amd64 windows/arm64
                     darwin/amd64 darwin/arm64
@@ -155,6 +155,12 @@ func run(opts options) error {
 	outDir, err := filepath.Abs(opts.outDir)
 	if err != nil {
 		return fmt.Errorf("解析输出目录失败: %w", err)
+	}
+	if strings.TrimSpace(opts.outDir) == "" {
+		return errors.New("输出目录不能为空（默认 dist/）")
+	}
+	if err := validateOutDir(outDir, root); err != nil {
+		return err
 	}
 	ok("output  : %s", outDir)
 	var targetNames []string
@@ -432,7 +438,9 @@ func parseTargets(spec string) ([]target, error) {
 // ---------------------------------------------------------------------------
 // build
 
-// prepareOutDir creates the output directory and optionally empties it.
+// prepareOutDir creates the output directory and, unless noClean is set,
+// removes only previously built yhchat-tui executables. Unknown files and
+// subdirectories are never touched so -out cannot destroy user data.
 func prepareOutDir(outDir string, noClean bool) error {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return fmt.Errorf("创建输出目录失败: %w", err)
@@ -440,17 +448,59 @@ func prepareOutDir(outDir string, noClean bool) error {
 	if noClean {
 		return nil
 	}
-	step("清空输出目录")
+	step("清理旧产物")
 	entries, err := os.ReadDir(outDir)
 	if err != nil {
 		return fmt.Errorf("读取输出目录失败: %w", err)
 	}
+	removed := 0
 	for _, entry := range entries {
-		if removeErr := os.RemoveAll(filepath.Join(outDir, entry.Name())); removeErr != nil {
-			return fmt.Errorf("清空输出目录失败: %w", removeErr)
+		if entry.IsDir() || !strings.HasPrefix(entry.Name(), appName+"-") {
+			continue
 		}
+		if removeErr := os.Remove(filepath.Join(outDir, entry.Name())); removeErr != nil {
+			return fmt.Errorf("清理旧产物失败: %w", removeErr)
+		}
+		removed++
+	}
+	ok("已清理 %d 个旧可执行文件", removed)
+	return nil
+}
+
+// validateOutDir rejects obviously dangerous output directories. Even though
+// prepareOutDir only removes yhchat-tui-* files, pointing -out at a repository
+// root or an ancestor is still a mistake worth refusing.
+func validateOutDir(outDir, repoRoot string) error {
+	outDir = filepath.Clean(outDir)
+	repoRoot = filepath.Clean(repoRoot)
+	if outDir == "" || outDir == "." {
+		return errors.New("输出目录不能为空")
+	}
+	if samePath(outDir, repoRoot) {
+		return errors.New("输出目录不能是仓库根目录")
+	}
+	if rel, err := filepath.Rel(outDir, repoRoot); err == nil &&
+		rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("输出目录不能是仓库的上级目录: %s", outDir)
+	}
+	if filepath.Dir(outDir) == outDir {
+		return fmt.Errorf("输出目录不能是文件系统根目录: %s", outDir)
+	}
+	if strings.EqualFold(filepath.Base(outDir), ".git") {
+		return fmt.Errorf("输出目录不能是 .git 目录: %s", outDir)
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" && samePath(outDir, home) {
+		return errors.New("输出目录不能是用户主目录")
 	}
 	return nil
+}
+
+// samePath compares two cleaned absolute paths, case-insensitively on Windows.
+func samePath(a, b string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
 }
 
 // buildTargets cross-compiles every target and returns the artifacts.
