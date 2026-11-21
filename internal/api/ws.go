@@ -95,6 +95,14 @@ func WSURLFromBase(baseURL string) string {
 	return scheme + "://" + u.Host + "/ws"
 }
 
+// wsWriteTimeout bounds every client write so a dead peer cannot block the
+// heartbeat and reconnect loop forever.
+const wsWriteTimeout = 10 * time.Second
+
+// wsStableConnection is how long a session must last before the reconnect
+// backoff is reset to its minimum.
+const wsStableConnection = 30 * time.Second
+
 // WSClient maintains the realtime connection: it logs in, keeps the heartbeat
 // running and reconnects with backoff. Events are published on a channel.
 type WSClient struct {
@@ -106,8 +114,9 @@ type WSClient struct {
 	once   sync.Once
 	wg     sync.WaitGroup
 
-	mu   sync.Mutex
-	conn *WSConn
+	mu      sync.Mutex
+	conn    *WSConn
+	started bool
 
 	// hbInterval is the heartbeat period (overridable in tests).
 	hbInterval time.Duration
@@ -127,8 +136,16 @@ func NewWSClient(baseURL string, login WSLoginInfo) *WSClient {
 // Events returns the event channel. It is closed when the client is shut down.
 func (c *WSClient) Events() <-chan WSEvent { return c.events }
 
-// Start launches the connection loop.
+// Start launches the connection loop. Calling it more than once is a no-op.
 func (c *WSClient) Start() {
+	c.mu.Lock()
+	if c.started {
+		c.mu.Unlock()
+		return
+	}
+	c.started = true
+	c.mu.Unlock()
+
 	c.wg.Add(1)
 	go func() {
 		defer c.wg.Done()
@@ -157,9 +174,17 @@ func (c *WSClient) run() {
 		if c.stopped() {
 			return
 		}
+		started := time.Now()
 		err := c.session()
 		if c.stopped() {
 			return
+		}
+		sessionLength := time.Since(started)
+		// A connection that stayed up for a while resets the backoff, so a
+		// drop after hours of normal operation reconnects quickly instead of
+		// waiting the maximum delay forever.
+		if sessionLength >= wsStableConnection {
+			backoff = time.Second
 		}
 		c.emit(WSEvent{Kind: WSEventDisconnected, Err: err})
 		select {
@@ -167,13 +192,25 @@ func (c *WSClient) run() {
 			return
 		case <-time.After(backoff):
 		}
-		if backoff < 30*time.Second {
-			backoff *= 2
-			if backoff > 30*time.Second {
-				backoff = 30 * time.Second
-			}
-		}
+		backoff = nextWSBackoff(backoff, sessionLength)
 	}
+}
+
+// nextWSBackoff returns the delay before the next reconnect attempt. It resets
+// to the minimum when the previous connection was stable, and doubles (capped
+// at 30s) for rapid failures.
+func nextWSBackoff(previous, sessionLength time.Duration) time.Duration {
+	if sessionLength >= wsStableConnection {
+		return time.Second
+	}
+	if previous < time.Second {
+		return time.Second
+	}
+	next := previous * 2
+	if next > 30*time.Second {
+		return 30 * time.Second
+	}
+	return next
 }
 
 // stopped reports whether Close was called.
@@ -205,6 +242,10 @@ func (c *WSClient) session() error {
 	if err != nil {
 		return err
 	}
+	if c.stopped() {
+		_ = conn.Close()
+		return ErrWSClosed
+	}
 	c.mu.Lock()
 	c.conn = conn
 	c.mu.Unlock()
@@ -216,6 +257,18 @@ func (c *WSClient) session() error {
 		c.mu.Unlock()
 		_ = conn.Close()
 	}()
+
+	// Close() must interrupt a blocked read handshake even though the read
+	// deadline is 90s.
+	sessionDone := make(chan struct{})
+	go func() {
+		select {
+		case <-c.done:
+			_ = conn.Close()
+		case <-sessionDone:
+		}
+	}()
+	defer close(sessionDone)
 
 	loginPayload := map[string]any{
 		"seq": randomWSToken(),
@@ -252,11 +305,17 @@ func (c *WSClient) session() error {
 			case <-c.done:
 				return
 			case <-ticker.C:
-				_ = conn.WriteJSON(map[string]any{
+				if err := conn.WriteJSON(map[string]any{
 					"seq":  randomWSToken(),
 					"cmd":  "heartbeat",
 					"data": map[string]any{},
-				})
+				}); err != nil {
+					// The write deadline expired: close the connection so the
+					// read loop exits and the reconnect loop can take over.
+					logging.Debug("WebSocket 心跳写入失败: %v", err)
+					_ = conn.Close()
+					return
+				}
 			}
 		}
 	}()
@@ -270,12 +329,20 @@ func (c *WSClient) session() error {
 		_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
 		opcode, payload, readErr := conn.ReadMessage()
 		if readErr != nil {
+			_ = conn.Close() // unblock a heartbeat write before waiting for it
 			logging.Info("WebSocket 连接结束: %v", readErr)
 			return readErr
 		}
 		if opcode == wsOpText {
-			// Text frames are protocol errors from the server; ignore them.
-			continue
+			// The server only sends text frames for protocol/login errors.
+			text := strings.TrimSpace(string(payload))
+			if runes := []rune(text); len(runes) > 200 {
+				text = string(runes[:200]) + "…"
+			}
+			if text == "" {
+				text = "服务端返回了文本错误帧"
+			}
+			return fmt.Errorf("WebSocket 服务端错误: %s", text)
 		}
 		event := decodeWSEvent(payload)
 		logging.Debug("WebSocket 事件 cmd=%q kind=%s", event.Cmd, event.Kind)
@@ -466,6 +533,8 @@ func (c *WSConn) WriteJSON(v any) error {
 func (c *WSConn) WriteMessage(opcode byte, payload []byte) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
+	// A peer that stops reading must not block the heartbeat forever.
+	_ = c.conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
 	return writeWSFrame(c.conn, opcode, payload)
 }
 
@@ -474,6 +543,7 @@ func (c *WSConn) WriteMessage(opcode byte, payload []byte) error {
 func (c *WSConn) ReadMessage() (byte, []byte, error) {
 	var messageOpcode byte
 	var payload []byte
+	fragmented := false
 	for {
 		opcode, fin, data, err := readWSFrame(c.br)
 		if err != nil {
@@ -491,16 +561,26 @@ func (c *WSConn) ReadMessage() (byte, []byte, error) {
 			_ = c.WriteMessage(wsOpClose, data)
 			return 0, nil, ErrWSClosed
 		case wsOpContinuation:
+			if !fragmented {
+				return 0, nil, errors.New("WebSocket 分片帧缺少起始帧")
+			}
+			if len(payload)+len(data) > maxBodyBytes {
+				return 0, nil, errors.New("WebSocket 消息过大")
+			}
 			payload = append(payload, data...)
 			if fin {
 				return messageOpcode, payload, nil
 			}
 		case wsOpText, wsOpBinary:
+			if fragmented {
+				return 0, nil, errors.New("WebSocket 上一个分片消息未完成")
+			}
 			messageOpcode = opcode
 			payload = append(payload[:0], data...)
 			if fin {
 				return messageOpcode, payload, nil
 			}
+			fragmented = true
 		default:
 			return 0, nil, fmt.Errorf("未知的 WebSocket 帧类型: %d", opcode)
 		}
@@ -551,8 +631,16 @@ func readWSFrame(r *bufio.Reader) (opcode byte, fin bool, payload []byte, err er
 	if _, err = io.ReadFull(r, head[:]); err != nil {
 		return 0, false, nil, err
 	}
+	if head[0]&0x70 != 0 {
+		return 0, false, nil, errors.New("WebSocket 帧包含未知 RSV 位")
+	}
 	fin = head[0]&0x80 != 0
 	opcode = head[0] & 0x0F
+	switch opcode {
+	case wsOpContinuation, wsOpText, wsOpBinary, wsOpClose, wsOpPing, wsOpPong:
+	default:
+		return 0, false, nil, fmt.Errorf("未知的 WebSocket 帧类型: %d", opcode)
+	}
 	masked := head[1]&0x80 != 0
 	length := uint64(head[1] & 0x7F)
 	switch length {
@@ -570,6 +658,15 @@ func readWSFrame(r *bufio.Reader) (opcode byte, fin bool, payload []byte, err er
 		length = 0
 		for _, b := range ext {
 			length = length<<8 | uint64(b)
+		}
+	}
+	if opcode >= wsOpClose {
+		// Control frames must not be fragmented and are limited to 125 bytes.
+		if !fin {
+			return 0, false, nil, errors.New("WebSocket 控制帧不允许分片")
+		}
+		if length > 125 {
+			return 0, false, nil, errors.New("WebSocket 控制帧过长")
 		}
 	}
 	if length > maxBodyBytes {
