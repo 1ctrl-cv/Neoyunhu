@@ -209,7 +209,7 @@ func (m contactsModel) Update(msg tea.Msg) (contactsModel, tea.Cmd) {
 	case friendRequestsLoadedMsg:
 		if msg.err != nil {
 			if api.IsSessionExpired(msg.err) {
-				return m, func() tea.Msg { return expiringTokenMsg{err: msg.err} }
+				return m, func() tea.Msg { return expiringTokenMsg{token: m.token, err: msg.err} }
 			}
 			m.errText = api.FriendlyMessage(msg.err)
 			return m, nil
@@ -222,7 +222,7 @@ func (m contactsModel) Update(msg tea.Msg) (contactsModel, tea.Cmd) {
 		m.processing = false
 		if msg.err != nil {
 			if api.IsSessionExpired(msg.err) {
-				return m, func() tea.Msg { return expiringTokenMsg{err: msg.err} }
+				return m, func() tea.Msg { return expiringTokenMsg{token: m.token, err: msg.err} }
 			}
 			m.errText = api.FriendlyMessage(msg.err)
 			return m, nil
@@ -343,7 +343,7 @@ func (m contactsModel) handleMouse(msg tea.MouseMsg) (contactsModel, tea.Cmd) {
 func (m contactsModel) handleLoadError(err error, prefix string) (contactsModel, tea.Cmd) {
 	m.loading = false
 	if api.IsSessionExpired(err) {
-		return m, func() tea.Msg { return expiringTokenMsg{err: err} }
+		return m, func() tea.Msg { return expiringTokenMsg{token: m.token, err: err} }
 	}
 	m.errText = prefix + ": " + api.FriendlyMessage(err)
 	return m, nil

@@ -46,8 +46,13 @@ type homeUserMsg struct {
 }
 
 // expiringTokenMsg asks the App to drop the token and return to the login
-// screen because the server rejected it.
-type expiringTokenMsg struct{ err error }
+// screen because the server rejected it. token identifies which account's
+// request failed so several concurrent failures cannot log out a newly
+// switched account.
+type expiringTokenMsg struct {
+	token string
+	err   error
+}
 
 // ---------------------------------------------------------------------------
 // Main window (chat) messages

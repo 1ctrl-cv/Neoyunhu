@@ -126,6 +126,15 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.handleLogoutDone(msg)
 
 	case expiringTokenMsg:
+		// Ignore failures reported by requests of an account that is no
+		// longer active; otherwise a second concurrent 401 could delete the
+		// account we just switched to.
+		if msg.token != "" && msg.token != a.store.Data.Token {
+			return a, nil
+		}
+		if a.inAccountTransition() {
+			return a, nil
+		}
 		return a, a.handleExpired()
 
 	case openHomeMsg:
