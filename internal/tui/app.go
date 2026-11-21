@@ -162,24 +162,26 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case switchSectionMsg:
 		return a, a.switchSection(msg.to)
 
-	case contactsLoadedMsg, friendRequestsLoadedMsg:
-		if a.screen != screenContacts {
+	case contactsLoadedMsg, friendRequestsLoadedMsg, requestHandledMsg:
+		if a.inAccountTransition() {
 			return a, nil
 		}
 		var cmd tea.Cmd
 		a.contacts, cmd = a.contacts.Update(msg)
 		return a, cmd
 
-	case communitiesLoadedMsg, communityInfoMsg, postsLoadedMsg, postDetailMsg:
-		if a.screen != screenCommunity {
+	case communitiesLoadedMsg, communityInfoMsg, postsLoadedMsg, postDetailMsg,
+		commentsLoadedMsg, commentPostedMsg, postLikeDoneMsg, postCollectDoneMsg,
+		articleSavedMsg, articleDeletedMsg, commentLikeDoneMsg, commentDeletedMsg:
+		if a.inAccountTransition() {
 			return a, nil
 		}
 		var cmd tea.Cmd
 		a.community, cmd = a.community.Update(msg)
 		return a, cmd
 
-	case profileUserDataMsg, profileActionDoneMsg:
-		if a.screen != screenHome {
+	case profileUserDataMsg, profileActionDoneMsg, homeUserMsg:
+		if a.inAccountTransition() {
 			return a, nil
 		}
 		var cmd tea.Cmd
@@ -194,17 +196,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.login, cmd = a.login.Update(msg)
 		return a, cmd
 
-	case homeUserMsg:
-		if a.screen != screenHome {
-			return a, nil
-		}
-		var cmd tea.Cmd
-		a.home, cmd = a.home.Update(msg)
-		return a, cmd
-
 	case conversationsLoadedMsg, messagesLoadedMsg, olderMessagesLoadedMsg,
-		messageSentMsg, chatUserMsg, notificationsDismissedMsg:
-		if a.screen != screenChat {
+		messageSentMsg, chatUserMsg, notificationsDismissedMsg, messageRecalledMsg:
+		if a.inAccountTransition() {
 			return a, nil
 		}
 		var cmd tea.Cmd
@@ -215,6 +209,15 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.ws == nil && a.chat.user != nil && a.chat.user.Data != nil {
 			cmd = tea.Batch(cmd, a.startWS())
 		}
+		return a, cmd
+
+	case forwardDoneMsg, searchDoneMsg, groupInfoLoadedMsg, userProfileLoadedMsg,
+		imageSentMsg, mediaCachedMsg:
+		if a.inAccountTransition() {
+			return a, nil
+		}
+		var cmd tea.Cmd
+		a.chat, cmd = a.chat.Update(msg)
 		return a, cmd
 
 	case wsEventMsg:
@@ -239,6 +242,13 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	default:
 		return a.route(msg)
 	}
+}
+
+// inAccountTransition reports whether the app is between accounts (splash or
+// login). In-flight results from the previous account must not be applied to a
+// model that is being rebuilt.
+func (a *App) inAccountTransition() bool {
+	return a.screen == screenSplash || a.screen == screenLogin
 }
 
 // route forwards generic messages (spinner ticks, cursor blinks, …) to the
