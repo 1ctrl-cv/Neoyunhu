@@ -285,7 +285,7 @@ func (m contactsModel) handleMouse(msg tea.MouseMsg) (contactsModel, tea.Cmd) {
 		// Search input (2 lines), then one line per row.
 		if y < 2 {
 			m.focus = contactsSearch
-			return m, nil
+			return m, m.search.Focus()
 		}
 		index := m.offset + (y - 2)
 		if index < 0 || index >= len(m.rows) {
@@ -353,6 +353,12 @@ func (m contactsModel) handleLoadError(err error, prefix string) (contactsModel,
 func (m contactsModel) handleKey(msg tea.KeyMsg) (contactsModel, tea.Cmd) {
 	key := msg.String()
 
+	// Focus can leave the search pane via several key paths; make sure the
+	// textinput itself stops consuming cursor/input state.
+	if m.focus != contactsSearch && m.search.Focused() {
+		m.search.Blur()
+	}
+
 	if key == "tab" {
 		if m.focus == contactsSidebar {
 			m.focus = contactsList
@@ -395,13 +401,16 @@ func (m contactsModel) handleKey(msg tea.KeyMsg) (contactsModel, tea.Cmd) {
 		switch key {
 		case "esc":
 			m.search.SetValue("")
+			m.search.Blur()
 			m.rebuildRows()
 			m.focus = contactsList
 			return m, nil
 		case "enter", "down":
+			m.search.Blur()
 			m.focus = contactsList
 			return m, nil
 		case "up":
+			m.search.Blur()
 			m.focus = contactsSidebar
 			return m, nil
 		}
@@ -459,7 +468,7 @@ func (m contactsModel) handleKey(msg tea.KeyMsg) (contactsModel, tea.Cmd) {
 		return m, nil
 	case "/":
 		m.focus = contactsSearch
-		return m, nil
+		return m, m.search.Focus()
 	case "a", "i", "d":
 		row := m.selectedRow()
 		if row == nil || row.kind != contactRowRequest || row.request == nil || m.processing {
