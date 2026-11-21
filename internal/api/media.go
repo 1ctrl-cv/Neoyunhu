@@ -28,7 +28,6 @@ package api
 // 避免把超大文件读进内存。
 
 import (
-	"bytes"
 	"context"
 	"crypto/md5"
 	"encoding/base64"
@@ -43,6 +42,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // UploadKind 表示一次上传所属的媒体类型，决定上传 token 接口与公开访问路由。
@@ -194,6 +194,11 @@ func decodeQiniuCredential(raw json.RawMessage) string {
 	return ""
 }
 
+// UploadTimeout bounds one object-storage upload. It is deliberately much
+// larger than DefaultTimeout because media files are far bigger than API
+// payloads; callers should use this value for their request context.
+const UploadTimeout = 5 * time.Minute
+
 // UploadFile 把本地文件上传到七牛 Kodo，返回对象 key 与可直接访问的 URL。
 //
 // kind 决定上传凭证接口、大小上限和公开访问路由；localPath 必须是普通文件。
@@ -210,7 +215,12 @@ func (c *Client) UploadFile(ctx context.Context, token string, kind UploadKind, 
 	if localPath == "" {
 		return "", "", fmt.Errorf("文件路径不能为空")
 	}
-	info, err := os.Stat(localPath)
+	file, err := os.Open(localPath)
+	if err != nil {
+		return "", "", fmt.Errorf("无法读取本地文件: %w", err)
+	}
+	defer file.Close()
+	info, err := file.Stat()
 	if err != nil {
 		return "", "", fmt.Errorf("无法读取本地文件: %w", err)
 	}
@@ -225,13 +235,18 @@ func (c *Client) UploadFile(ctx context.Context, token string, kind UploadKind, 
 		return "", "", fmt.Errorf("%s大小超出限制（最大 %s）", kind.Label(), formatUploadLimit(limit))
 	}
 
-	// 大小已校验，可以安全地把文件读入内存（上限即内存占用上限）。
-	data, err := os.ReadFile(localPath)
+	// Hash the opened file instead of reading it into memory: large audio or
+	// video files must not need ~2x their size in RAM.
+	hasher := md5.New()
+	n, err := io.Copy(hasher, file)
 	if err != nil {
 		return "", "", fmt.Errorf("读取本地文件失败: %w", err)
 	}
-	if int64(len(data)) > limit {
+	if n > limit {
 		return "", "", fmt.Errorf("%s大小超出限制（最大 %s）", kind.Label(), formatUploadLimit(limit))
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return "", "", fmt.Errorf("读取本地文件失败: %w", err)
 	}
 
 	credential, err := c.UploadToken(ctx, token, kind)
@@ -239,8 +254,8 @@ func (c *Client) UploadFile(ctx context.Context, token string, kind UploadKind, 
 		return "", "", err
 	}
 
-	objectKey := qiniuObjectKey(data, localPath)
-	uploadedKey, err := c.putQiniuObject(ctx, credential, objectKey, filepath.Base(localPath), data)
+	objectKey := qiniuObjectKeyFromMD5(hasher.Sum(nil), localPath)
+	uploadedKey, err := c.putQiniuObject(ctx, credential, objectKey, filepath.Base(localPath), file)
 	if err != nil {
 		return "", "", err
 	}
@@ -267,50 +282,66 @@ func formatUploadLimit(limit int64) string {
 	return fmt.Sprintf("%d MB", limit>>20)
 }
 
-// qiniuObjectKey 按官方客户端规则生成对象 key：小写十六进制 md5 + 小写扩展名。
-//
-// 例如 content 的 md5 为 8a5d…c1、本地文件为 Photo.PNG，key 为
-// "8a5d…c1.png"。没有扩展名时只使用 md5。
-func qiniuObjectKey(data []byte, localPath string) string {
-	sum := md5.Sum(data)
-	key := hex.EncodeToString(sum[:])
+// qiniuObjectKeyFromMD5 按官方客户端规则生成对象 key：小写十六进制 md5 +
+// 小写扩展名。没有扩展名时只使用 md5。
+func qiniuObjectKeyFromMD5(sum []byte, localPath string) string {
+	key := hex.EncodeToString(sum)
 	if ext := strings.ToLower(filepath.Ext(localPath)); ext != "" {
 		key += ext
 	}
 	return key
 }
 
-// putQiniuObject 用 multipart/form-data 把数据直传到七牛，返回响应中的 key。
-func (c *Client) putQiniuObject(ctx context.Context, credential, objectKey, fileName string, data []byte) (string, error) {
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
-	if err := writer.WriteField("token", credential); err != nil {
-		return "", fmt.Errorf("构建上传请求失败: %w", err)
-	}
-	if err := writer.WriteField("key", objectKey); err != nil {
-		return "", fmt.Errorf("构建上传请求失败: %w", err)
-	}
-	part, err := writer.CreateFormFile("file", fileName)
-	if err != nil {
-		return "", fmt.Errorf("构建上传请求失败: %w", err)
-	}
-	if _, err := part.Write(data); err != nil {
-		return "", fmt.Errorf("构建上传请求失败: %w", err)
-	}
-	if err := writer.Close(); err != nil {
-		return "", fmt.Errorf("构建上传请求失败: %w", err)
-	}
+// putQiniuObject 用 multipart/form-data 流式上传到七牛，返回响应中的 key。
+// content 从当前位置读到 EOF；请求体不会整体缓存在内存中。
+func (c *Client) putQiniuObject(ctx context.Context, credential, objectKey, fileName string, content io.Reader) (string, error) {
+	pr, pw := io.Pipe()
+	writer := multipart.NewWriter(pw)
+	contentType := writer.FormDataContentType()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.qiniuUploadEndpoint(ctx, credential), &body)
+	go func() {
+		var writeErr error
+		defer func() {
+			if writeErr != nil {
+				_ = pw.CloseWithError(writeErr)
+				return
+			}
+			_ = pw.Close()
+		}()
+		if writeErr = writer.WriteField("token", credential); writeErr != nil {
+			return
+		}
+		if writeErr = writer.WriteField("key", objectKey); writeErr != nil {
+			return
+		}
+		part, err := writer.CreateFormFile("file", fileName)
+		if err != nil {
+			writeErr = err
+			return
+		}
+		if _, err := io.Copy(part, content); err != nil {
+			writeErr = err
+			return
+		}
+		writeErr = writer.Close()
+	}()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.qiniuUploadEndpoint(ctx, credential), pr)
 	if err != nil {
+		_ = pr.CloseWithError(err)
 		return "", fmt.Errorf("构建上传请求失败: %w", err)
 	}
-	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", userAgent)
 
-	resp, err := c.httpClient().Do(req)
+	// Media uploads are much larger than API calls, so use the dedicated
+	// upload timeout instead of the 30s API timeout.
+	uploadClient := *c.httpClient()
+	uploadClient.Timeout = UploadTimeout
+	resp, err := uploadClient.Do(req)
 	if err != nil {
+		_ = pr.CloseWithError(err)
 		return "", fmt.Errorf("上传到对象存储失败: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
