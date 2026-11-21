@@ -119,17 +119,18 @@ func newMainWindowModel(client *api.Client, token string, user *api.UserInfo) ma
 	search := newTextInput("search chats", false, 64)
 	message := newTextInput("type a message, Enter to send", false, 2000)
 	m := mainWindowModel{
-		client:     client,
-		token:      token,
-		user:       user,
-		search:     search,
-		input:      message,
-		focus:      focusConversations,
-		messages:   map[string][]api.Message{},
-		msgHasMore: map[string]bool{},
-		drafts:     map[string]string{},
-		spinner:    newSpinner(),
-		msgFollow:  true,
+		client:       client,
+		token:        token,
+		user:         user,
+		search:       search,
+		input:        message,
+		overlayInput: newOverlayInput(""),
+		focus:        focusConversations,
+		messages:     map[string][]api.Message{},
+		msgHasMore:   map[string]bool{},
+		drafts:       map[string]string{},
+		spinner:      newSpinner(),
+		msgFollow:    true,
 	}
 	return m
 }
