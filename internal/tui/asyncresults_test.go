@@ -47,6 +47,7 @@ func TestCommunityResultAppliesOffScreen(t *testing.T) {
 	loginEmail(t, app)
 
 	app.screen = screenChat
+	app.community.selectedBa = &api.Community{ID: 1}
 	app.community.loading = true
 	app.Update(postsLoadedMsg{baID: 1, page: 1, posts: []api.Post{{ID: 1, Title: "文章"}}})
 	if app.community.loading {
