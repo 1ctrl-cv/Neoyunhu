@@ -13,6 +13,9 @@ _probe2/
 _nettest/
 _tools/
 
+# Fallback log directory used when the home and temp directories are unwritable
+.yhchat-tui-log/
+
 # OS / editor noise
 .DS_Store
 Thumbs.db
@@ -20,7 +23,5 @@ Thumbs.db
 .vscode/
 
 # Generated screenshot intermediates (assets/screenshots is committed)
-_tools/
 internal/tui/testdata/screens/
 _e2e/
-
