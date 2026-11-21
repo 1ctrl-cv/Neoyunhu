@@ -557,18 +557,23 @@ func (a *App) handleDeleteAccount(token string) tea.Cmd {
 	if token == "" {
 		return nil
 	}
-	current := a.store.Data.Token
+	wasCurrent := token == a.store.Data.Token
 	a.store.RemoveAccount(token)
+	if wasCurrent {
+		// Clear the active token before listing the remaining accounts:
+		// AccountList synthesizes the current token, so keeping it set would
+		// make "delete current account" a silent no-op.
+		_ = a.store.ClearToken()
+	}
 	accounts := a.store.AccountList()
 	_ = a.store.Save()
 	a.home = a.home.withAccounts(accounts)
-	if token != current {
+	if !wasCurrent {
 		return nil
 	}
 	if len(accounts) > 0 {
 		return a.handleSwitchAccount(accounts[0].Token)
 	}
-	_ = a.store.ClearToken()
 	a.stopWS()
 	a.chat = mainWindowModel{}
 	a.contacts = newContactsModel(a.client, "")
