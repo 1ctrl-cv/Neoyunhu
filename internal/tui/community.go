@@ -157,6 +157,7 @@ type communityModel struct {
 	postIndex       int
 	postOffset      int
 	postDetail      *api.PostDetail
+	requestedPostID int64
 	postComments    []api.Comment
 	articleOffset   int
 	commentsTotal   int
@@ -377,6 +378,11 @@ func (m communityModel) Update(msg tea.Msg) (communityModel, tea.Cmd) {
 		return m, cmd
 
 	case communitiesLoadedMsg:
+		// A tab switch may have happened while this page was in flight; only
+		// apply the response when it still matches the selected tab.
+		if msg.tab != m.tab {
+			return m, nil
+		}
 		m.loading = false
 		if msg.err != nil {
 			return m.handleLoadError(msg.err, "加载社区列表失败")
@@ -409,6 +415,9 @@ func (m communityModel) Update(msg tea.Msg) (communityModel, tea.Cmd) {
 		return m, nil
 
 	case communityInfoMsg:
+		if m.selectedBa != nil && msg.id != 0 && m.selectedBa.ID != msg.id {
+			return m, nil
+		}
 		m.loading = false
 		if msg.err != nil {
 			return m.handleLoadError(msg.err, "加载分区信息失败")
@@ -417,6 +426,10 @@ func (m communityModel) Update(msg tea.Msg) (communityModel, tea.Cmd) {
 		return m, nil
 
 	case postsLoadedMsg:
+		// The selected community may have changed while the page was loading.
+		if m.selectedBa == nil || (msg.baID != 0 && msg.baID != m.selectedBa.ID) {
+			return m, nil
+		}
 		m.loading = false
 		if msg.err != nil {
 			return m.handleLoadError(msg.err, "加载文章列表失败")
@@ -443,6 +456,11 @@ func (m communityModel) Update(msg tea.Msg) (communityModel, tea.Cmd) {
 		return m, nil
 
 	case postDetailMsg:
+		// Ignore a detail response for an article that is no longer requested.
+		if m.requestedPostID != 0 && msg.postID != 0 && msg.postID != m.requestedPostID {
+			return m, nil
+		}
+		m.requestedPostID = 0
 		m.loading = false
 		if msg.err != nil {
 			return m.handleLoadError(msg.err, "加载文章失败")
@@ -468,6 +486,9 @@ func (m communityModel) Update(msg tea.Msg) (communityModel, tea.Cmd) {
 		return m, nil
 
 	case commentsLoadedMsg:
+		if m.postDetail != nil && msg.postID != 0 && msg.postID != m.postDetail.Post.ID {
+			return m, nil
+		}
 		m.loading = false
 		if msg.err != nil {
 			return m.handleLoadError(msg.err, "加载评论失败")
@@ -577,8 +598,7 @@ func (m communityModel) Update(msg tea.Msg) (communityModel, tea.Cmd) {
 		}
 		m.okText = "文章已更新"
 		if m.postDetail != nil {
-			m.loading = true
-			return m, tea.Batch(m.spinner.Tick, loadPostDetailCmd(m.client, m.token, m.postDetail.Post.ID))
+			return m.requestPostDetail(m.postDetail.Post.ID)
 		}
 		return m, nil
 
@@ -672,6 +692,17 @@ func (m communityModel) openArticle(postID int64) (communityModel, tea.Cmd) {
 	m.errText = ""
 	m.okText = ""
 	m.view = communityListView
+	return m.requestPostDetail(postID)
+}
+
+// requestPostDetail loads one article and remembers which id was requested so
+// late responses for a previously opened article can be ignored.
+func (m communityModel) requestPostDetail(postID int64) (communityModel, tea.Cmd) {
+	if postID <= 0 {
+		return m, nil
+	}
+	m.requestedPostID = postID
+	m.loading = true
 	return m, tea.Batch(m.spinner.Tick, loadPostDetailCmd(m.client, m.token, postID))
 }
 
@@ -780,8 +811,7 @@ func (m communityModel) handleMouse(msg tea.MouseMsg) (communityModel, tea.Cmd) 
 		if index >= 0 && index < len(m.posts) {
 			m.postIndex = index
 			m.focus = communityPosts
-			m.loading = true
-			return m, tea.Batch(m.spinner.Tick, loadPostDetailCmd(m.client, m.token, m.posts[index].ID))
+			return m.requestPostDetail(m.posts[index].ID)
 		}
 	}
 	return m, nil
@@ -999,8 +1029,7 @@ func (m communityModel) handlePostsKey(key string) (communityModel, tea.Cmd) {
 		return m, nil
 	case "enter":
 		if post := m.selectedPost(); post != nil {
-			m.loading = true
-			return m, tea.Batch(m.spinner.Tick, loadPostDetailCmd(m.client, m.token, post.ID))
+			return m.requestPostDetail(post.ID)
 		}
 		return m, nil
 	case "n":
