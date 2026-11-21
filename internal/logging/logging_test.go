@@ -116,6 +116,44 @@ func TestSizeBackupLimit(t *testing.T) {
 }
 
 // TestParseLogName covers the dated naming scheme parser.
+// TestSizeRotationFailureKeepsWriting ensures a failed rename does not break
+// the logger or leave it stuck retrying with stale state.
+func TestSizeRotationFailureKeepsWriting(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.Local)
+	date := now.Format(dayFormat)
+	// A directory at the first backup path makes the rename fail.
+	if err := os.Mkdir(backupLogPath(dir, date, 1), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logFile, err := newRotatingFile(dir, 60, 7, 1, func() time.Time { return now })
+	if err != nil {
+		t.Fatalf("newRotatingFile: %v", err)
+	}
+	defer func() { _ = logFile.Close() }()
+
+	line := strings.Repeat("x", 39) + "\n"
+	for i := 0; i < 4; i++ {
+		if _, err := fmt.Fprint(logFile, line); err != nil {
+			t.Fatalf("write %d after failed rotation: %v", i, err)
+		}
+	}
+	active := activeLogPath(dir, date)
+	if _, err := os.Stat(active); err != nil {
+		t.Fatalf("active log missing after fallback: %v", err)
+	}
+	if _, err := logFile.Write([]byte("after close\n")); err != nil {
+		// Write before Close must still succeed.
+		t.Fatalf("write failed: %v", err)
+	}
+	if err := logFile.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if _, err := logFile.Write([]byte("closed\n")); err == nil {
+		t.Fatal("write after close should fail")
+	}
+}
+
 func TestParseLogName(t *testing.T) {
 	date, backup, ok := parseLogName("yhchat-tui-2026-11-21.log")
 	if !ok || date != "2026-11-21" || backup != 0 {
