@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -1118,6 +1119,9 @@ func (m mainWindowModel) handleWSEvent(event api.WSEvent) (mainWindowModel, tea.
 		return m, tea.Batch(resync...)
 	case api.WSEventDisconnected:
 		m.wsConnected = false
+		if event.Err != nil && !errors.Is(event.Err, api.ErrWSClosed) {
+			m.errText = "实时连接中断: " + api.FriendlyMessage(event.Err)
+		}
 		return m, nil
 	case api.WSEventPush:
 		if event.Push != nil {
@@ -1667,8 +1671,9 @@ func (m mainWindowModel) View() string {
 	}
 	body := m.bodyLines(inner, bodyH)
 	// The dot in the top-right corner doubles as the realtime connection
-	// indicator: green when connected, yellow while reconnecting.
-	connected := m.ws == nil || m.wsConnected
+	// indicator: green when connected, yellow while reconnecting. A nil client
+	// means realtime is not available, so it must not look connected.
+	connected := m.ws != nil && m.wsConnected
 	name := "已登录"
 	if m.user != nil && m.user.Data != nil && m.user.Data.Name != "" {
 		name = truncate(m.user.Data.Name, 24)
