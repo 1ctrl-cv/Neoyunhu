@@ -64,15 +64,14 @@ type mainWindowModel struct {
 
 	focus chatFocus
 
-	messages       map[string][]api.Message
-	msgOffset      int
-	msgFollow      bool
-	msgHasMore     map[string]bool
-	loadingOlder   bool
-	pendingText    string
-	lastLoadedChat string
-	pendingChatID  string
-	pendingMsgID   string
+	messages      map[string][]api.Message
+	msgOffset     int
+	msgFollow     bool
+	msgHasMore    map[string]bool
+	loadingOlder  bool
+	pendingText   string
+	pendingChatID string
+	pendingMsgID  string
 
 	// One-entry render cache for the message history (large-list performance).
 	cacheLines    []string
@@ -87,7 +86,6 @@ type mainWindowModel struct {
 	overlay        chatOverlay
 	overlayInput   textinput.Model
 	overlayIndex   int
-	overlayOffset  int
 	overlayLoading bool
 	overlayErr     string
 	selectedMsg    int
@@ -293,7 +291,6 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 		m.messages[msg.chatID] = merged
 		m.invalidateMessageLines()
 		m.msgHasMore[msg.chatID] = len(msg.messages) >= chatHistoryPageSize
-		m.lastLoadedChat = msg.chatID
 		if conv := m.selectedConv(); conv != nil && conv.ChatID == msg.chatID {
 			m.errText = ""
 			m.msgFollow = true
@@ -1078,30 +1075,6 @@ func (m *mainWindowModel) autoLoadOlderCmd() tea.Cmd {
 	return tea.Batch(m.spinner.Tick, loadOlderMessagesCmd(m.client, m.token, *conv, messages[0].MsgID))
 }
 
-// nearMessageTop reports whether the viewport is within threshold lines of the
-// oldest loaded message.
-func (m mainWindowModel) nearMessageTop(threshold int) bool {
-	height := m.messageViewportHeight()
-	lines := m.messageLines()
-	maxOffset := maxInt(0, len(lines)-height)
-	offset := m.msgOffset
-	if m.msgFollow {
-		offset = maxOffset
-	}
-	return offset <= threshold
-}
-
-// atMessageTop reports whether the message viewport is scrolled to the top.
-func (m mainWindowModel) atMessageTop() bool {
-	height := m.messageViewportHeight()
-	maxOffset := maxInt(0, len(m.messageLines())-height)
-	offset := m.msgOffset
-	if m.msgFollow {
-		offset = maxOffset
-	}
-	return offset <= 0
-}
-
 // ---------------------------------------------------------------------------
 // realtime events
 
@@ -1355,29 +1328,10 @@ func (m mainWindowModel) conversationIndex(chatID string) int {
 	return -1
 }
 
-// scrollMessages scrolls the message viewport.
-func (m *mainWindowModel) scrollMessages(delta int) {
-	lines := m.messageLines()
-	height := m.messageViewportHeight()
-	maxOffset := maxInt(0, len(lines)-height)
-	offset := m.msgOffset
-	if m.msgFollow {
-		offset = maxOffset
-	}
-	offset = clamp(offset+delta, 0, maxOffset)
-	m.msgOffset = offset
-	m.msgFollow = offset >= maxOffset
-}
-
 // conversationPageSize returns how many conversations fit on screen.
 func (m mainWindowModel) conversationPageSize() int {
 	height := m.conversationViewportHeight()
 	return maxInt(1, height/2)
-}
-
-// messagePageSize returns the message scroll page size.
-func (m mainWindowModel) messagePageSize() int {
-	return maxInt(1, m.messageViewportHeight()-1)
 }
 
 // sendMessageOptionsCmd sends text with quote/@ options.
@@ -2305,9 +2259,9 @@ func (m mainWindowModel) viewHints() string {
 	case focusConversations:
 		return "↑↓ 选择会话 · Enter 打开 · / 搜索 · r 刷新会话 · Tab 切换焦点"
 	case focusMessages:
-		return "↑↓ 滚动 · PgUp/PgDn 翻页 · End 最新 · r 重新加载 · Esc 返回 · Tab 切换焦点"
+		return "↑↓选·v文章·q引用·f转发·s搜索·i资料·p图·o缓存·x撤回·Esc返回·Tab 切换焦点"
 	default:
-		return "输入消息 · Enter 发送 · Esc 返回会话列表 · Tab 切换焦点 · Ctrl+C 退出"
+		return "输入消息 · Enter 发送 · Esc 到消息列表 · Tab 切换焦点 · Ctrl+C 退出"
 	}
 }
 

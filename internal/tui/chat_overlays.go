@@ -159,7 +159,6 @@ func newOverlayInput(placeholder string) textinput.Model {
 func (m *mainWindowModel) openOverlay(overlay chatOverlay) {
 	m.overlay = overlay
 	m.overlayIndex = 0
-	m.overlayOffset = 0
 	m.overlayErr = ""
 	m.overlayLoading = false
 	m.overlayInput.SetValue("")
@@ -432,43 +431,71 @@ func (m mainWindowModel) handleOverlayMouse(msg tea.MouseMsg) (mainWindowModel, 
 	if !ok {
 		return m, nil
 	}
-	inner := m.innerWidth()
 	bodyH := m.bodyHeight()
-	row := y - overlayListTop(m.overlay, bodyH)
-	if row < 0 {
+	top, offset, visible := m.overlayListLayout(bodyH)
+	row := y - top
+	if row < 0 || row >= visible {
 		return m, nil
 	}
 	switch m.overlay {
 	case overlayForward:
-		offset := m.overlayOffset
 		if index := offset + row; index >= 0 && index < len(m.forwardTargets) {
 			m.overlayIndex = index
 		}
 	case overlaySearch:
-		if index := row; index >= 0 && index < len(m.searchResults) {
+		// Search results occupy two terminal rows each.
+		if index := offset + row/2; index >= 0 && index < len(m.searchResults) {
 			m.overlayIndex = index
 		}
 	case overlayGroupInfo:
-		if index := row; index >= 0 && index < len(m.groupMembers) {
+		if index := offset + row; index >= 0 && index < len(m.groupMembers) {
 			m.overlayIndex = index
 		}
 	}
 	_ = x
-	_ = inner
 	return m, nil
 }
 
-// overlayListTop returns the body row where clickable list rows start.
-func overlayListTop(overlay chatOverlay, bodyH int) int {
-	switch overlay {
+// overlayListLayout returns the body row where the clickable list starts, the
+// first visible item index and how many rows are usable. Rendering and mouse
+// hit-testing both use it so they cannot drift apart.
+func (m mainWindowModel) overlayListLayout(bodyH int) (top, offset, visible int) {
+	switch m.overlay {
 	case overlayForward:
-		return 2
+		top = 2 // title + message preview
+		visible = maxInt(1, bodyH-3-top)
+		offset = clamp(m.overlayIndex-visible+1, 0, maxInt(0, len(m.forwardTargets)-visible))
 	case overlaySearch:
-		return 3
+		top = 2 // title + input, one row per result half
+		visible = maxInt(1, (bodyH-2-top)/2)
+		offset = clamp(m.overlayIndex-visible+1, 0, maxInt(0, len(m.searchResults)-visible))
 	case overlayGroupInfo:
-		return 12
+		top = m.groupInfoHeaderLines()
+		visible = maxInt(1, bodyH-2-top)
+		offset = clamp(m.overlayIndex-visible+1, 0, maxInt(0, len(m.groupMembers)-visible))
+	default:
+		return bodyH, 0, 0
 	}
-	return bodyH
+	return top, offset, visible
+}
+
+// groupInfoHeaderLines counts the non-member rows rendered above the group
+// member list (title, group number, owner, optional details, blank, heading).
+func (m mainWindowModel) groupInfoHeaderLines() int {
+	if m.groupInfo == nil {
+		return 2 // title + loading hint
+	}
+	lines := 5 // title, group number, owner, blank, members heading
+	if m.groupInfo.Introduction != "" {
+		lines++
+	}
+	if m.groupInfo.CommunityName != "" {
+		lines++
+	}
+	if m.groupInfo.IsGag {
+		lines++
+	}
+	return lines
 }
 
 // isRightClick reports whether the event is a right-button press.
@@ -520,7 +547,6 @@ func (m mainWindowModel) openInfoOverlay() (mainWindowModel, tea.Cmd) {
 		m.groupTotal = 0
 		m.groupPage = 0
 		m.overlayIndex = 0
-		m.overlayOffset = 0
 		return m, loadGroupCommand(m.client, m.token, conv.ChatID)
 	}
 	m.overlay = overlayUserProfile
@@ -614,9 +640,8 @@ func (m mainWindowModel) overlayBody(bodyH, width int) []string {
 		if len(m.forwardTargets) == 0 {
 			add(hintStyle.Render(" 没有可转发的会话"))
 		}
-		visible := maxInt(1, bodyH-5)
-		offset := clamp(m.overlayIndex-visible+1, 0, maxInt(0, len(m.forwardTargets)-visible))
-		for i := offset; i < len(m.forwardTargets) && len(lines) < bodyH-3; i++ {
+		_, offset, visible := m.overlayListLayout(bodyH)
+		for i := offset; i < len(m.forwardTargets) && i < offset+visible; i++ {
 			conv := m.forwardTargets[i]
 			marker := "  "
 			style := valueStyle
@@ -640,10 +665,9 @@ func (m mainWindowModel) overlayBody(bodyH, width int) []string {
 		if len(m.searchResults) == 0 {
 			add(hintStyle.Render(" 输入关键词后按 Enter 搜索"))
 		}
-		for i, result := range m.searchResults {
-			if len(lines) >= bodyH-2 {
-				break
-			}
+		_, offset, visible := m.overlayListLayout(bodyH)
+		for i := offset; i < len(m.searchResults) && i < offset+visible; i++ {
+			result := m.searchResults[i]
 			marker := "  "
 			style := valueStyle
 			if i == m.overlayIndex {
@@ -676,9 +700,8 @@ func (m mainWindowModel) overlayBody(bodyH, width int) []string {
 			}
 			add("")
 			add(hintStyle.Render(fmt.Sprintf(" 成员（%d）  第 %d 页", m.groupTotal, m.groupPage)))
-			visible := maxInt(1, bodyH-12)
-			offset := clamp(m.overlayIndex-visible+1, 0, maxInt(0, len(m.groupMembers)-visible))
-			for i := offset; i < len(m.groupMembers) && len(lines) < bodyH-2; i++ {
+			_, offset, visible := m.overlayListLayout(bodyH)
+			for i := offset; i < len(m.groupMembers) && i < offset+visible; i++ {
 				member := m.groupMembers[i]
 				marker := "  "
 				style := valueStyle
