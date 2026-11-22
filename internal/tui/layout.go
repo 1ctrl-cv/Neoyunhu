@@ -43,8 +43,9 @@ func flattenLines(entries []string) []string {
 // text (which has no spaces) and keeps explicit newlines.
 func wrapText(s string, width int) []string {
 	if width <= 0 {
-		return []string{s}
+		return []string{sanitizeDisplayText(s)}
 	}
+	s = sanitizeDisplayLines(s)
 	var lines []string
 	for _, paragraph := range strings.Split(s, "\n") {
 		if paragraph == "" {
@@ -155,14 +156,21 @@ func screenChromeAligned(width, height int, headerLeft, headerRight string, body
 		padLine(hintStyle.Render(truncate(hint, inner)), inner)+strings.Repeat(" ", padX))
 
 	// Never render more rows or wider rows than the terminal actually has.
+	// Leave the last column empty: a few terminals advance one cell differently
+	// for emoji/ambiguous-width characters, and an exact-width line that wraps
+	// desynchronizes the whole frame.
+	renderWidth := width
+	if renderWidth > 1 {
+		renderWidth--
+	}
 	if len(lines) > height {
 		lines = lines[:height]
 	}
 	for i := range lines {
-		lines[i] = padLine(lines[i], width)
+		lines[i] = padLine(lines[i], renderWidth)
 	}
 	for len(lines) < height {
-		lines = append(lines, strings.Repeat(" ", width))
+		lines = append(lines, strings.Repeat(" ", renderWidth))
 	}
 	return strings.Join(lines, "\n")
 }
