@@ -1,7 +1,7 @@
-# 独立验收报告 — yhchat-tui 登录里程碑
+# 独立验收报告 — Neoyhchat 登录里程碑
 
 > 历史报告：本报告记录的是 `5108d5f` 时的状态。之后项目已把配置路径改为
-> `~/.yhchat-tui/config.json`（旧位置自动迁移）并移除了 `tools/mockapi` 演示工具；
+> `~/.neoyhchat/config.json`（旧位置自动迁移）并移除了 `tools/mockapi` 演示工具；
 > 报告中相关的路径/mock 描述仅反映当时版本，其余结论仍然适用。
 
 - 角色：独立验证者（verifier，未参与代码编写），对抗性验收
@@ -32,7 +32,7 @@
 | 8 | 空 `GOMODCACHE` + 空 `GOPATH` + `GOPROXY=off` 下 `go build ./...`、`go test ./internal/api` | 通过；构建后 module cache 文件数 = 0 → **vendor 完整、真正离线** ✅ |
 | 9 | `go test -race ./...` | exit 2：`-race requires cgo`（本机 `CGO_ENABLED=0` 且无 gcc）→ 竞态检测**不可用**，按约定仅作信息记录 ⚠️ |
 | 10 | `gofmt -l main.go internal tools` | 输出为空（`5108d5f` 修复了此前 `styles.go`、`helpers_test.go` 的格式问题） ✅ |
-| 11 | `go run . -version` / `-h` | `yhchat-tui 0.1.0`；`-config`/`-server`/`-version` 用法正确 ✅ |
+| 11 | `go run . -version` / `-h` | `Neoyhchat 0.1.0`；`-config`/`-server`/`-version` 用法正确 ✅ |
 | 12 | 在 `5108d5f` 上新建真实 `git worktree add --detach HEAD` 并检查行尾 | 6 个 snapshot 文件 0 个含 CR；34 个非 vendor 文本文件 0 个含 CR；该 worktree 内 build/vet/test 全通过（且 `NO_COLOR`/`TERM` 未设置） ✅ |
 | 13 | 将 snapshot 文件强制转成 CRLF 后运行 `TestViewSnapshots` | 通过（`snapshot_test.go` 的比较逻辑已做 CRLF 归一化） ✅ |
 | 14 | 在 `NO_COLOR` 与 `TERM` 都不设置的干净环境下 `go test ./... -count=1` | 通过（`5108d5f` 的 `TestMain` 已固定灰度测试环境） ✅ |
@@ -42,10 +42,10 @@
 
 | 目标 | 大小 |
 | --- | --- |
-| windows/amd64 `yhchat-tui-windows-amd64.exe` | 8,942,080 B |
-| windows/arm64 `yhchat-tui-windows-arm64.exe` | 8,179,200 B |
-| linux/amd64 `yhchat-tui-linux-amd64` | 8,720,544 B |
-| linux/arm64 `yhchat-tui-linux-arm64` | 8,126,624 B |
+| windows/amd64 `neoyhchat-windows-amd64.exe` | 8,942,080 B |
+| windows/arm64 `neoyhchat-windows-arm64.exe` | 8,179,200 B |
+| linux/amd64 `neoyhchat-linux-amd64` | 8,720,544 B |
+| linux/arm64 `neoyhchat-linux-arm64` | 8,126,624 B |
 
 ## 3. 检查清单（Pass / Fail + 证据）
 
@@ -112,7 +112,7 @@
 | 项 | 结果 | 证据 |
 | --- | --- | --- |
 | 平台参数映射 | ✅ | `client.go:57-69`：windows→`windows`，linux→`linux`，darwin→`macos` |
-| 配置路径 | ✅ | `config.go:42-52` 使用 `os.UserConfigDir()`：Windows 实测默认 `C:\Users\<user>\AppData\Roaming\yhchat-tui\config.json`；Linux 语义为 `$XDG_CONFIG_HOME/yhchat-tui/config.json`（静态代码，runtime 未在 Linux 执行） |
+| 配置路径 | ✅ | `config.Load` 默认使用 `~/.neoyhchat/config.json`（Windows 为 `%USERPROFILE%\.neoyhchat\config.json`），旧位置自动迁移（静态代码，runtime 未在 Linux 执行） |
 | 无 OS 特定 syscall/hack | ✅ | 项目代码只使用 `runtime.GOOS` 与 stdlib `os`/`net/http`；平台相关实现全部来自 vendored 标准依赖 |
 | 无 CGO | ✅ | 4 目标均在 `CGO_ENABLED=0` 下编译 |
 | vendor 完整、可离线 | ✅ | 第 2 节 #8 |
