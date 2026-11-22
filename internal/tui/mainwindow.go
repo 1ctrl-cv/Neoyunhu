@@ -98,7 +98,9 @@ type mainWindowModel struct {
 	userProfile    *api.UserProfile
 	drafts         map[string]string
 	draftChatID    string
-	lastDraftMs    int64
+	lastDraftChat  string
+	lastDraftSent  string
+	draftSeq       uint64
 
 	ws              *api.WSClient
 	wsConnected     bool
@@ -911,17 +913,20 @@ func (m mainWindowModel) sendCurrent() (mainWindowModel, tea.Cmd) {
 }
 
 // clearDraftCmd deletes the local draft and clears it on the server.
-func (m mainWindowModel) clearDraftCmd(chatID string) tea.Cmd {
+func (m *mainWindowModel) clearDraftCmd(chatID string) tea.Cmd {
 	if chatID == "" {
 		return nil
 	}
 	delete(m.drafts, chatID)
+	m.lastDraftChat = chatID
+	m.lastDraftSent = ""
 	if m.ws == nil {
 		return nil
 	}
+	seq := m.nextDraftSeq()
 	ws := m.ws
 	return func() tea.Msg {
-		_ = ws.SendInputInfo(chatID, "", "")
+		_ = ws.SendInputInfoSeq(chatID, "", "", seq)
 		return nil
 	}
 }
@@ -1421,34 +1426,46 @@ func extractMentions(text string) []string {
 }
 
 // draftFlushCmd pushes the current input as a WebSocket draft.
-func (m mainWindowModel) draftFlushCmd() tea.Cmd {
+func (m *mainWindowModel) draftFlushCmd() tea.Cmd {
 	if m.ws == nil || m.draftChatID == "" {
 		return nil
 	}
+	seq := m.nextDraftSeq()
 	ws := m.ws
 	chatID := m.draftChatID
 	input := m.input.Value()
 	return func() tea.Msg {
-		_ = ws.SendInputInfo(chatID, input, "")
+		_ = ws.SendInputInfoSeq(chatID, input, "", seq)
 		return nil
 	}
 }
 
-// maybeSyncDraft pushes the draft at most once per second while typing.
+// nextDraftSeq returns a monotonically increasing draft sequence number so the
+// WebSocket layer can discard stale writes that were scheduled out of order.
+func (m *mainWindowModel) nextDraftSeq() uint64 {
+	m.draftSeq++
+	return m.draftSeq
+}
+
+// maybeSyncDraft pushes every input change over the realtime connection, so
+// other devices see the draft immediately instead of waiting for a throttle
+// window to expire (the old 900ms throttle could leave the last keystrokes
+// unsent indefinitely when the user stopped typing).
 func (m *mainWindowModel) maybeSyncDraft() tea.Cmd {
 	if m.ws == nil || m.draftChatID == "" {
 		return nil
 	}
-	nowMs := timeNow().UnixMilli()
-	if nowMs-m.lastDraftMs < 900 {
+	input := m.input.Value()
+	if m.lastDraftChat == m.draftChatID && m.lastDraftSent == input {
 		return nil
 	}
-	m.lastDraftMs = nowMs
+	m.lastDraftChat = m.draftChatID
+	m.lastDraftSent = input
+	seq := m.nextDraftSeq()
 	ws := m.ws
 	chatID := m.draftChatID
-	input := m.input.Value()
 	return func() tea.Msg {
-		_ = ws.SendInputInfo(chatID, input, "")
+		_ = ws.SendInputInfoSeq(chatID, input, "", seq)
 		return nil
 	}
 }
