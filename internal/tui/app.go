@@ -103,12 +103,20 @@ func (a *App) Init() tea.Cmd {
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		resized := a.width > 0 && a.height > 0 &&
+			(a.width != msg.Width || a.height != msg.Height)
 		a.width, a.height = msg.Width, msg.Height
 		a.login = a.login.resize(msg.Width, msg.Height)
 		a.home = a.home.resize(msg.Width, msg.Height)
 		a.chat = a.chat.resize(msg.Width, msg.Height)
 		a.contacts = a.contacts.resize(msg.Width, msg.Height)
 		a.community = a.community.resize(msg.Width, msg.Height)
+		if resized {
+			// Windows terminals do not always repaint the alt screen correctly
+			// after a resize; old border/rows can remain as ghosts. Force one
+			// clean repaint at the new size.
+			return a, tea.ClearScreen
+		}
 		return a, nil
 
 	case tea.KeyMsg:
@@ -118,6 +126,11 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.String() == "ctrl+c" {
 			return a, tea.Quit
+		}
+		if msg.String() == "ctrl+l" {
+			// Manual full repaint: recovers from terminal-side ghosting or a
+			// missed resize without restarting the client.
+			return a, tea.ClearScreen
 		}
 		return a.route(msg)
 

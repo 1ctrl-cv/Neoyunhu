@@ -185,6 +185,7 @@ func padLine(s string, width int) string {
 	if width <= 0 {
 		return ""
 	}
+	s = sanitizeDisplayText(s)
 	w := lipgloss.Width(s)
 	if w > width {
 		s = ansi.Truncate(s, width, "…")
@@ -205,6 +206,7 @@ func truncate(s string, width int) string {
 	if width <= 0 {
 		return ""
 	}
+	s = sanitizeDisplayText(s)
 	if lipgloss.Width(s) <= width {
 		return s
 	}
