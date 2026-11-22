@@ -1591,7 +1591,11 @@ func (m *mainWindowModel) scrollSelectedMessage(delta int) bool {
 	}
 	lo := start
 	hi := end - height
-	current := clamp(m.msgOffset, lo, hi)
+	current := m.msgOffset
+	if m.msgFollow {
+		current = maxInt(0, len(lines)-height)
+	}
+	current = clamp(current, lo, hi)
 	next := clamp(current+delta, lo, hi)
 	if next == current {
 		return false

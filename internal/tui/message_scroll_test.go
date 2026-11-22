@@ -58,8 +58,42 @@ func TestSelectionMarkerForOwnAndRecalledMessages(t *testing.T) {
 	}
 }
 
-// TestLongMessageCanBeScrolled verifies a message taller than the viewport can
-// be read completely with PgUp/PgDn without changing the selected message.
+// TestScrollLongMessageWhileFollowing verifies scrolling starts from the
+// currently displayed bottom when follow mode is active.
+func TestScrollLongMessageWhileFollowing(t *testing.T) {
+	ts := newTestServer(t)
+	app, _ := newTestApp(t, ts)
+	loginEmail(t, app)
+
+	conv := app.chat.selectedConv()
+	if conv == nil {
+		t.Fatal("no selected conversation")
+	}
+	longText := strings.Repeat("跟随模式下滚动的长消息内容。\n", 80)
+	app.chat.messages[conv.ChatID] = []api.Message{{
+		MsgID:       "long-follow",
+		Direction:   "left",
+		Sender:      api.Sender{ID: testUserChatID, Name: "小明"},
+		ContentType: api.ContentTypeText,
+		Content:     api.MessageContent{Text: longText},
+		TimestampMs: 1710000001000,
+	}}
+	app.chat.selectedMsg = 0
+	app.chat.invalidateMessageLines()
+	app.chat.msgFollow = true
+	app.chat.msgOffset = 0
+
+	if !app.chat.scrollSelectedMessage(-3) {
+		t.Fatal("wheel up did not scroll the followed long message")
+	}
+	if app.chat.msgFollow {
+		t.Fatal("follow mode should stop after scrolling up")
+	}
+	if app.chat.msgOffset == 0 {
+		t.Fatal("scroll offset did not move from the bottom")
+	}
+}
+
 func TestLongMessageCanBeScrolled(t *testing.T) {
 	ts := newTestServer(t)
 	app, _ := newTestApp(t, ts)
