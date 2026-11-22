@@ -888,7 +888,7 @@ func (m mainWindowModel) sendCurrent() (mainWindowModel, tea.Cmd) {
 	}
 	if m.user != nil && m.user.Data != nil {
 		pending.Sender.ID = m.user.Data.ID
-		pending.Sender.Name = m.user.Data.Name
+		pending.Sender.Name = m.ownDisplayName(conv.ChatID)
 	}
 	m.messages[conv.ChatID] = append(m.messages[conv.ChatID], pending)
 	m.trimHistory(conv.ChatID)
@@ -918,8 +918,24 @@ func (m mainWindowModel) clearDraftCmd(chatID string) tea.Cmd {
 	}
 }
 
-// appendOwnMessage appends a locally sent message and updates the conversation
-// preview (the WebSocket echo will replace it in a later milestone).
+// ownDisplayName returns the name to display for a locally created own
+// message. History messages carry the server-provided display name, which in
+// groups is the member's group nickname; fall back to the account name only
+// before any own message exists (or without a profile).
+func (m mainWindowModel) ownDisplayName(chatID string) string {
+	history := m.messages[chatID]
+	for i := len(history) - 1; i >= 0; i-- {
+		message := history[i]
+		if message.IsOwn() && !message.Pending && message.Sender.Name != "" {
+			return message.Sender.Name
+		}
+	}
+	if m.user != nil && m.user.Data != nil && m.user.Data.Name != "" {
+		return m.user.Data.Name
+	}
+	return "我"
+}
+
 // appendOwnMessage appends a locally sent message and updates the conversation
 // preview. It never moves the cursor away from a different conversation the
 // user switched to while the send was in flight.
@@ -934,7 +950,7 @@ func (m *mainWindowModel) appendOwnMessage(chatID, msgID, text string) {
 	}
 	if m.user != nil && m.user.Data != nil {
 		own.Sender.ID = m.user.Data.ID
-		own.Sender.Name = m.user.Data.Name
+		own.Sender.Name = m.ownDisplayName(chatID)
 	}
 	active := m.selectedConv() != nil && m.selectedConv().ChatID == chatID
 	selectedBefore := ""
@@ -2065,7 +2081,14 @@ func (m mainWindowModel) buildMessageLines(conv *api.Conversation, width int) ([
 			header = "▌ " + header
 		}
 		if own {
-			header = fmt.Sprintf("我  %s", formatClock(msg.TimestampMs))
+			// Own messages carry the sender name the server knows: in a group
+			// this is the member's group nickname, so show it instead of a
+			// generic "我".
+			name := msg.Sender.Name
+			if name == "" {
+				name = "我"
+			}
+			header = fmt.Sprintf("%s  %s", truncate(name, 16), formatClock(msg.TimestampMs))
 			if msg.Pending {
 				header += " · 发送中…"
 			}
