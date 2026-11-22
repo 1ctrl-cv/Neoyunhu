@@ -8,8 +8,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"neoyhchat/internal/api"
-	"neoyhchat/internal/config"
+	"neoyunhu/internal/api"
+	"neoyunhu/internal/config"
 )
 
 // sendRunes feeds a literal string to the app (one key message per rune).

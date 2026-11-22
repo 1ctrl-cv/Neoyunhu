@@ -15,9 +15,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"neoyhchat/internal/api"
-	"neoyhchat/internal/captchaimg"
-	"neoyhchat/internal/config"
+	"neoyunhu/internal/api"
+	"neoyunhu/internal/captchaimg"
+	"neoyunhu/internal/config"
 )
 
 // loginMethod is the selected login tab.
@@ -567,7 +567,7 @@ func (m loginModel) saveCaptcha() (loginModel, tea.Cmd) {
 		m.errText = "当前没有可保存的验证码图片"
 		return m, nil
 	}
-	f, err := os.CreateTemp("", "neoyhchat-captcha-*.png")
+	f, err := os.CreateTemp("", "neoyunhu-captcha-*.png")
 	if err != nil {
 		m.errText = "保存验证码图片失败: " + err.Error()
 		return m, nil
@@ -614,7 +614,7 @@ func (m loginModel) View() string {
 		headerRight = subtitleStyle.Render("短信验证码登录")
 	}
 	return screenChrome(width, height,
-		titleAccentStyle.Render("▌ Neoyhchat"),
+		titleAccentStyle.Render("▌ Neoyunhu"),
 		headerRight,
 		body,
 		m.viewHints(),

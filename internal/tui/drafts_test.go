@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"neoyhchat/internal/api"
+	"neoyunhu/internal/api"
 )
 
 // TestRemoteDraftEventStoresDraft guards against assigning into the nil drafts

@@ -14,6 +14,7 @@ _nettest/
 _tools/
 
 # Fallback log directory used when the home and temp directories are unwritable
+.neoyunhu-log/
 .neoyhchat-log/
 .yhchat-tui-log/
 

@@ -5,8 +5,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"neoyhchat/internal/api"
-	"neoyhchat/internal/config"
+	"neoyunhu/internal/api"
+	"neoyunhu/internal/config"
 )
 
 // TestHomeGenderTabsReachable verifies Tab reaches the gender selector in the

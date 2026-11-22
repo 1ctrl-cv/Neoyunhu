@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"neoyhchat/internal/logging"
+	"neoyunhu/internal/logging"
 )
 
 // wsGUID is the RFC 6455 handshake magic string.

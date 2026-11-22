@@ -5,7 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"neoyhchat/internal/api"
+	"neoyunhu/internal/api"
 )
 
 // TestDraftAndQuoteArePerConversation guards against unsent text and a quote

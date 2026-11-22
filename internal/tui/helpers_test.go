@@ -21,8 +21,8 @@ import (
 	"github.com/muesli/termenv"
 	"google.golang.org/protobuf/encoding/protowire"
 
-	"neoyhchat/internal/api"
-	"neoyhchat/internal/config"
+	"neoyunhu/internal/api"
+	"neoyunhu/internal/config"
 )
 
 const (

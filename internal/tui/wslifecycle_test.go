@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"neoyhchat/internal/api"
+	"neoyunhu/internal/api"
 )
 
 // TestAddAccountStopsOldWebSocket ensures the previous account's realtime

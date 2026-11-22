@@ -6,7 +6,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"neoyhchat/internal/api"
+	"neoyunhu/internal/api"
 )
 
 // TestArticleMessageCardRendering verifies the bordered title/preview card used

@@ -1,5 +1,5 @@
 // Package cache stores downloaded media (images/videos/avatars) under
-// ~/.neoyhchat/cache so repeated views do not re-download the same file.
+// ~/.neoyunhu/cache so repeated views do not re-download the same file.
 package cache
 
 import (
@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	dirName     = ".neoyhchat"
+	dirName     = ".neoyunhu"
 	cacheDir    = "cache"
 	maxImage    = 30 << 20  // 30 MiB
 	maxVideo    = 200 << 20 // 200 MiB
@@ -44,7 +44,7 @@ var allowPrivateHosts bool
 // pruneMu serializes Prune calls (it can run from several download goroutines).
 var pruneMu sync.Mutex
 
-// Dir returns the cache directory (~/.neoyhchat/cache).
+// Dir returns the cache directory (~/.neoyunhu/cache).
 func Dir() string {
 	if dirOverride != "" {
 		return dirOverride

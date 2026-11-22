@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"neoyhchat/internal/api"
+	"neoyunhu/internal/api"
 )
 
 // TestStaleCommunityPostsIgnored verifies a late page for another community

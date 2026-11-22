@@ -7,8 +7,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"neoyhchat/internal/api"
-	"neoyhchat/internal/config"
+	"neoyunhu/internal/api"
+	"neoyunhu/internal/config"
 )
 
 // screen identifies the active view.
@@ -722,7 +722,7 @@ func (a *App) viewTooSmall() string {
 		lipgloss.PlaceHorizontal(inner, lipgloss.Center, hintStyle.Render("请调整到至少 40x12")),
 	}
 	return screenChrome(width, height,
-		titleAccentStyle.Render("▌ Neoyhchat"),
+		titleAccentStyle.Render("▌ Neoyunhu"),
 		subtitleStyle.Render("窗口过小"),
 		body,
 		"Ctrl+C 退出",
@@ -738,7 +738,7 @@ func (a *App) viewSplash() string {
 		a.spinner.View(), " ", hintStyle.Render("正在验证登录状态…"))
 	body := []string{lipgloss.PlaceHorizontal(inner, lipgloss.Center, loading)}
 	return screenChrome(width, height,
-		titleAccentStyle.Render("▌ Neoyhchat"),
+		titleAccentStyle.Render("▌ Neoyunhu"),
 		subtitleStyle.Render("Yunhu Chat · TUI"),
 		body,
 		"Ctrl+C 退出",

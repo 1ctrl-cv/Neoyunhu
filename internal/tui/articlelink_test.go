@@ -5,7 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"neoyhchat/internal/api"
+	"neoyunhu/internal/api"
 )
 
 // injectArticleMessage appends a content_type=6 article message to the selected

@@ -57,8 +57,8 @@ func TestDailyRotation(t *testing.T) {
 	if _, err := fmt.Fprintln(logFile, "day-two"); err != nil {
 		t.Fatal(err)
 	}
-	first := filepath.Join(dir, "neoyhchat-2026-11-21.log")
-	second := filepath.Join(dir, "neoyhchat-2026-11-22.log")
+	first := filepath.Join(dir, "neoyunhu-2026-11-21.log")
+	second := filepath.Join(dir, "neoyunhu-2026-11-22.log")
 	if data, err := os.ReadFile(first); err != nil || !strings.Contains(string(data), "day-one") {
 		t.Fatalf("first day log = %q (err %v)", data, err)
 	}
@@ -155,11 +155,11 @@ func TestSizeRotationFailureKeepsWriting(t *testing.T) {
 }
 
 func TestParseLogName(t *testing.T) {
-	date, backup, ok := parseLogName("neoyhchat-2026-11-21.log")
+	date, backup, ok := parseLogName("neoyunhu-2026-11-21.log")
 	if !ok || date != "2026-11-21" || backup != 0 {
 		t.Fatalf("active name parsed as (%q, %d, %v)", date, backup, ok)
 	}
-	date, backup, ok = parseLogName("neoyhchat-2026-11-21.4.log")
+	date, backup, ok = parseLogName("neoyunhu-2026-11-21.4.log")
 	if !ok || date != "2026-11-21" || backup != 4 {
 		t.Fatalf("backup name parsed as (%q, %d, %v)", date, backup, ok)
 	}
