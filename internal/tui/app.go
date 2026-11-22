@@ -47,6 +47,10 @@ type App struct {
 
 	// addingAccount is true while the login screen is adding another account.
 	addingAccount bool
+
+	// pendingHighSurrogate buffers the first half of a UTF-16 surrogate pair
+	// delivered by the Windows console reader; the second event completes it.
+	pendingHighSurrogate rune
 }
 
 // New creates the root model.
@@ -108,6 +112,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tea.KeyMsg:
+		msg, complete := a.normalizeKey(msg)
+		if !complete {
+			return a, nil
+		}
 		if msg.String() == "ctrl+c" {
 			return a, tea.Quit
 		}
@@ -254,6 +262,44 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	default:
 		return a.route(msg)
 	}
+}
+
+// normalizeKey reassembles UTF-16 surrogate pairs. The Windows console input
+// reader converts each UTF-16 code unit with rune(uint16), so non-BMP
+// characters (most emoji) arrive as two separate KeyMsg events. Without this
+// they become two U+FFFD replacement characters and cannot be sent.
+func (a *App) normalizeKey(msg tea.KeyMsg) (tea.KeyMsg, bool) {
+	if msg.Type != tea.KeyRunes {
+		a.pendingHighSurrogate = 0
+		return msg, true
+	}
+	out := make([]rune, 0, len(msg.Runes))
+	pending := a.pendingHighSurrogate
+	a.pendingHighSurrogate = 0
+	for _, r := range msg.Runes {
+		if pending != 0 {
+			if r >= 0xDC00 && r <= 0xDFFF {
+				out = append(out, 0x10000+(pending-0xD800)<<10+(r-0xDC00))
+				pending = 0
+				continue
+			}
+			pending = 0
+		}
+		switch {
+		case r >= 0xD800 && r <= 0xDBFF:
+			pending = r
+		case r >= 0xDC00 && r <= 0xDFFF:
+			// A lone low surrogate has no meaning; drop it.
+		default:
+			out = append(out, r)
+		}
+	}
+	a.pendingHighSurrogate = pending
+	if len(out) == 0 {
+		return tea.KeyMsg{}, false
+	}
+	msg.Runes = out
+	return msg, true
 }
 
 // inAccountTransition reports whether the app is between accounts (splash or
