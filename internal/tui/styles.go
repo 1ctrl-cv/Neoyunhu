@@ -119,6 +119,7 @@ var (
 	messageTextStyle         = lipgloss.NewStyle().Foreground(colorText)
 	messageOwnTextSt         = lipgloss.NewStyle().Foreground(colorText)
 	messageTipStyle          = lipgloss.NewStyle().Foreground(colorMuted).Italic(true)
+	messageSelectionMarkerSt = lipgloss.NewStyle().Foreground(colorAccent).Bold(true)
 	profileMenuStyle         = lipgloss.NewStyle().Foreground(colorText)
 	profileMenuSelectedStyle = lipgloss.NewStyle().Bold(true).Foreground(colorAccent)
 	chatStatusErrStyle       = lipgloss.NewStyle().Foreground(colorError)

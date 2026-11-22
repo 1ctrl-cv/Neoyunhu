@@ -86,6 +86,8 @@ type mainWindowModel struct {
 	overlayLoading bool
 	overlayErr     string
 	selectedMsg    int
+	msgScrollChat  string
+	msgScrollMsg   int
 	quoteMsg       *api.Message
 	forwardTargets []api.Conversation
 	searchResults  []api.SearchResult
@@ -602,6 +604,9 @@ func (m mainWindowModel) handleMessagesKey(key string) (mainWindowModel, tea.Cmd
 	case "down":
 		m.moveMsgSelection(1)
 	case "pgup":
+		if m.scrollSelectedMessage(-maxInt(1, m.messageViewportHeight()-1)) {
+			return m, nil
+		}
 		if m.selectedMsg <= 0 {
 			return m.loadOlderMessages()
 		}
@@ -612,6 +617,9 @@ func (m mainWindowModel) handleMessagesKey(key string) (mainWindowModel, tea.Cmd
 			}
 		}
 	case "pgdown":
+		if m.scrollSelectedMessage(maxInt(1, m.messageViewportHeight()-1)) {
+			return m, nil
+		}
 		m.moveMsgSelection(6)
 	case "home", "g":
 		m.selectedMsg = 0
@@ -1505,7 +1513,9 @@ func (m *mainWindowModel) moveMsgSelection(delta int) {
 	m.ensureSelectedVisible()
 }
 
-// ensureSelectedVisible scrolls the viewport to the selected message.
+// ensureSelectedVisible scrolls the viewport to the selected message. When the
+// selected message is taller than the viewport it stays scrollable instead of
+// being clipped to its last screenful.
 func (m *mainWindowModel) ensureSelectedVisible() {
 	conv := m.selectedConv()
 	if conv == nil || m.selectedMsg < 0 {
@@ -1523,6 +1533,25 @@ func (m *mainWindowModel) ensureSelectedVisible() {
 	}
 	height := m.messageViewportHeight()
 	maxOffset := maxInt(0, len(lines)-height)
+	targetChanged := m.msgScrollChat != conv.ChatID || m.msgScrollMsg != m.selectedMsg
+	m.msgScrollChat = conv.ChatID
+	m.msgScrollMsg = m.selectedMsg
+
+	if end-start > height {
+		lo := start
+		hi := end - height
+		offset := m.msgOffset
+		if targetChanged {
+			// Start reading a newly selected long message from its beginning.
+			offset = lo
+		} else {
+			offset = clamp(offset, lo, hi)
+		}
+		m.msgOffset = clamp(offset, 0, maxOffset)
+		m.msgFollow = false
+		return
+	}
+
 	offset := m.msgOffset
 	if m.msgFollow {
 		offset = maxOffset
@@ -1536,6 +1565,42 @@ func (m *mainWindowModel) ensureSelectedVisible() {
 	offset = clamp(offset, 0, maxOffset)
 	m.msgOffset = offset
 	m.msgFollow = offset >= maxOffset
+}
+
+// scrollSelectedMessage scrolls inside a selected message that is taller than
+// the viewport. It reports whether the view actually moved; at the message
+// boundaries callers fall back to normal selection movement.
+func (m *mainWindowModel) scrollSelectedMessage(delta int) bool {
+	conv := m.selectedConv()
+	if conv == nil || m.selectedMsg < 0 {
+		return false
+	}
+	lines := m.messageLines()
+	if m.renderCache == nil || m.selectedMsg >= len(m.renderCache.starts) {
+		return false
+	}
+	starts := m.renderCache.starts
+	start := starts[m.selectedMsg]
+	end := len(lines)
+	if m.selectedMsg+1 < len(starts) {
+		end = starts[m.selectedMsg+1]
+	}
+	height := m.messageViewportHeight()
+	if end-start <= height {
+		return false
+	}
+	lo := start
+	hi := end - height
+	current := clamp(m.msgOffset, lo, hi)
+	next := clamp(current+delta, lo, hi)
+	if next == current {
+		return false
+	}
+	m.msgOffset = next
+	m.msgFollow = false
+	m.msgScrollChat = conv.ChatID
+	m.msgScrollMsg = m.selectedMsg
+	return true
 }
 
 // handleMouse handles click and wheel events in the chat window.
@@ -1556,8 +1621,11 @@ func (m mainWindowModel) handleMouse(msg tea.MouseMsg) (mainWindowModel, tea.Cmd
 		case x < chatStart:
 			return m, m.moveSelectionWithDraft(delta)
 		default:
-			// Wheels move the selected message like ↑/↓ instead of scrolling the
-			// viewport independently.
+			// Wheels move the selected message like ↑/↓; a message taller
+			// than the viewport scrolls internally first.
+			if m.scrollSelectedMessage(delta * 3) {
+				return m, nil
+			}
 			if delta < 0 {
 				if m.selectedMsg <= 0 {
 					return m.loadOlderMessages()
@@ -2054,7 +2122,10 @@ func (m *mainWindowModel) trimHistory(chatID string) {
 // It also returns the line offset of every message (for selection scrolling).
 func (m mainWindowModel) buildMessageLines(conv *api.Conversation, width int) ([]string, []int) {
 	messages := m.messages[conv.ChatID]
-	textWidth := maxInt(8, width-8)
+	// Reserve two columns on the left for the selection marker so content does
+	// not shift horizontally when the selection moves.
+	contentWidth := maxInt(8, width-2)
+	textWidth := maxInt(8, contentWidth-8)
 
 	var lines []string
 	starts := make([]int, 0, len(messages))
@@ -2066,10 +2137,15 @@ func (m mainWindowModel) buildMessageLines(conv *api.Conversation, width int) ([
 		}
 		own := msg.IsOwn() || (m.user != nil && m.user.Data != nil && msg.Sender.ID != "" &&
 			msg.Sender.ID == m.user.Data.ID)
+		prefix := "  "
+		if index == m.selectedMsg {
+			prefix = messageSelectionMarkerSt.Render("▌") + " "
+		}
 		if msg.Recalled {
-			lines = append(lines, lipgloss.PlaceHorizontal(width, lipgloss.Center,
-				messageTipStyle.Render(fmt.Sprintf("「%s」撤回了一条消息", truncate(name, 12)))))
-			lines = append(lines, "")
+			tip := lipgloss.PlaceHorizontal(contentWidth, lipgloss.Center,
+				messageTipStyle.Render(fmt.Sprintf("「%s」撤回了一条消息", truncate(name, 12))))
+			lines = append(lines, prefix+padLine(tip, contentWidth))
+			lines = append(lines, padLine("", width))
 			continue
 		}
 
@@ -2077,36 +2153,32 @@ func (m mainWindowModel) buildMessageLines(conv *api.Conversation, width int) ([
 		if msg.Edited {
 			header += " (已编辑)"
 		}
-		if index == m.selectedMsg {
-			header = "▌ " + header
-		}
 		if own {
 			// Own messages carry the sender name the server knows: in a group
 			// this is the member's group nickname, so show it instead of a
 			// generic "我".
-			name := msg.Sender.Name
-			if name == "" {
-				name = "我"
+			display := msg.Sender.Name
+			if display == "" {
+				display = "我"
 			}
-			header = fmt.Sprintf("%s  %s", truncate(name, 16), formatClock(msg.TimestampMs))
+			header = fmt.Sprintf("%s  %s", truncate(display, 16), formatClock(msg.TimestampMs))
 			if msg.Pending {
 				header += " · 发送中…"
 			}
-			lines = append(lines, lipgloss.PlaceHorizontal(width, lipgloss.Right,
-				messageOwnNameSt.Render(header)))
+			lines = append(lines, prefix+padLine(lipgloss.PlaceHorizontal(contentWidth,
+				lipgloss.Right, messageOwnNameSt.Render(header)), contentWidth))
+			for _, line := range m.messageBodyLines(msg, textWidth) {
+				body := lipgloss.PlaceHorizontal(contentWidth, lipgloss.Right,
+					messageOwnTextSt.Render(line))
+				lines = append(lines, prefix+padLine(body, contentWidth))
+			}
 		} else {
-			lines = append(lines, messageNameStyle.Render(header))
-		}
-
-		for _, line := range m.messageBodyLines(msg, textWidth) {
-			if own {
-				lines = append(lines, lipgloss.PlaceHorizontal(width, lipgloss.Right,
-					messageOwnTextSt.Render(line)))
-			} else {
-				lines = append(lines, messageTextStyle.Render("  "+line))
+			lines = append(lines, prefix+padLine(messageNameStyle.Render(header), contentWidth))
+			for _, line := range m.messageBodyLines(msg, textWidth) {
+				lines = append(lines, prefix+padLine(messageTextStyle.Render("  "+line), contentWidth))
 			}
 		}
-		lines = append(lines, "")
+		lines = append(lines, padLine("", width))
 	}
 	return lines, starts
 }
@@ -2316,7 +2388,7 @@ func (m mainWindowModel) viewHints() string {
 	case focusConversations:
 		return "↑↓ 选择会话 · Enter 打开 · / 搜索 · r 刷新会话 · Tab 切换焦点"
 	case focusMessages:
-		return "↑↓选·v文章·q引用·f转发·s搜索·i资料·p图·o缓存·x撤回·Esc返回·Tab 切换焦点"
+		return "↑↓选·PgUp/Dn滚动·v文章·q引用·f转发·s搜索·i资料·p图·o缓存·x撤回·Esc返回·Tab 切换焦点"
 	default:
 		return "输入消息 · Enter 发送 · Esc 到消息列表 · Tab 切换焦点 · Ctrl+C 退出"
 	}
