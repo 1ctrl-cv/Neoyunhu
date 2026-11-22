@@ -262,7 +262,7 @@ message Status { int64 request_id = 1; int32 code = 2; string msg = 3; }
 ## 草稿同步（WebSocket）
 
 - 发送：`{"seq":..,"cmd":"inputInfo","data":{"chatId":..,"input":..,"deviceId":..}}`（覆盖式）。
-- 接收：`info.cmd="draft_input"`，`Any.value` 为 protobuf `MsgInput{chat_id=1,input=2}`；客户端每次输入变化立即同步（带递增序号，避免并发写导致旧草稿覆盖新草稿），切换会话时保存/恢复，收到远端草稿时在输入框为空时填入。
+- 接收：`info.cmd="draft_input"`，`Any.value` 为 protobuf `MsgInput{chat_id=1,input=2}`；客户端每次输入变化立即同步（带递增序号，避免并发写导致旧草稿覆盖新草稿），切换会话时保存/恢复；与官方一致，收到当前会话的远端草稿时直接覆盖输入框（100ms 内正在输入则暂存，1s 内自己刚发送的草稿回显忽略），不再显示「已同步草稿」提示。
 
 ## 日志
 
