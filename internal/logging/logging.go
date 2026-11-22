@@ -1,10 +1,10 @@
-// Package logging writes neoyhchat logs to ~/.neoyhchat/log/.
+// Package logging writes neoyunhu logs to ~/.neoyunhu/log/.
 //
 // Rotation happens both by day and by size, and all parameters live in the
 // constants below (no environment variables are needed):
 //
-//   - one file per day:  neoyhchat-2026-11-21.log
-//   - same-day size rotation: neoyhchat-2026-11-21.1.log, .2.log, ...
+//   - one file per day:  neoyunhu-2026-11-21.log
+//   - same-day size rotation: neoyunhu-2026-11-21.1.log, .2.log, ...
 //   - files older than keepLogDays are deleted automatically
 //
 // Logs never contain tokens, message bodies or other secrets.
@@ -28,9 +28,9 @@ import (
 )
 
 const (
-	dirName    = ".neoyhchat"
+	dirName    = ".neoyunhu"
 	logDirName = "log"
-	logBase    = "neoyhchat"
+	logBase    = "neoyunhu"
 
 	// maxLogSize is the size at which the active daily file is rotated.
 	maxLogSize = 5 << 20 // 5 MiB
@@ -52,7 +52,7 @@ var (
 	fallback bool
 )
 
-// Dir returns the primary log directory (~/.neoyhchat/log).
+// Dir returns the primary log directory (~/.neoyunhu/log).
 func Dir() string {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
@@ -76,13 +76,13 @@ func IsFallback() bool {
 }
 
 // Init opens the log file. When the primary directory cannot be written it
-// falls back to <temp>/neoyhchat/log and then to <cwd>/.neoyhchat-log. When
+// falls back to <temp>/neoyunhu/log and then to <cwd>/.neoyunhu-log. When
 // debug is true, detailed HTTP/WS diagnostics are written as well.
 func Init(debug bool) error {
 	candidates := []string{Dir()}
-	candidates = append(candidates, filepath.Join(os.TempDir(), "neoyhchat", logDirName))
+	candidates = append(candidates, filepath.Join(os.TempDir(), "neoyunhu", logDirName))
 	if cwd, err := os.Getwd(); err == nil {
-		candidates = append(candidates, filepath.Join(cwd, ".neoyhchat-log"))
+		candidates = append(candidates, filepath.Join(cwd, ".neoyunhu-log"))
 	}
 
 	var lastErr error

@@ -1,18 +1,18 @@
-// Package config persists neoyhchat settings (login token, device id and
+// Package config persists neoyunhu settings (login token, device id and
 // convenience preferences) in the user's home directory.
 //
 // The config file lives at:
 //
-//	~/.neoyhchat/config.json
+//	~/.neoyunhu/config.json
 //
 // which maps to:
-//   - Windows: %USERPROFILE%\.neoyhchat\config.json
-//   - Linux/macOS: $HOME/.neoyhchat/config.json
+//   - Windows: %USERPROFILE%\.neoyunhu\config.json
+//   - Linux/macOS: $HOME/.neoyunhu/config.json
 //
-// Legacy locations from the previous name (<home>/.yhchat-tui/config.json and
-// <user config dir>/yhchat-tui/config.json) are migrated automatically on
-// first load. Set NEOYHCHAT_CONFIG_DIR (or the older YHCHAT_CONFIG_DIR) to
-// override the directory (useful for testing).
+// Legacy locations from older names (<home>/.neoyhchat, <home>/.yhchat-tui and
+// their user config dir counterparts) are migrated automatically on first
+// load. Set NEOYUNHU_CONFIG_DIR (or the older NEOYHCHAT_CONFIG_DIR /
+// YHCHAT_CONFIG_DIR) to override the directory (useful for testing).
 package config
 
 import (
@@ -29,25 +29,31 @@ import (
 )
 
 // AppName is used to build the config directory name and legacy paths.
-const AppName = "neoyhchat"
+const AppName = "neoyunhu"
 
 // configDirName is the hidden directory created in the user's home directory.
-const configDirName = ".neoyhchat"
+const configDirName = ".neoyunhu"
 
-// Legacy locations kept for migration from the previous project name.
-const (
-	legacyAppName       = "yhchat-tui"
-	legacyConfigDirName = ".yhchat-tui"
-)
+// Legacy locations kept for migration from older project names. The newest
+// entry is the intermediate Neoyhchat rename; the last is the original name.
+var legacyConfigLocations = []struct {
+	homeDir string
+	appName string
+}{
+	{".neoyhchat", "neoyhchat"},
+	{".yhchat-tui", "yhchat-tui"},
+}
 
-// configDirOverride returns the directory override from the environment. The
-// NEOYHCHAT_CONFIG_DIR name is current; YHCHAT_CONFIG_DIR is still accepted for
-// configurations created before the rename.
+// configDirOverride returns the directory override from the environment.
+// NEOYUNHU_CONFIG_DIR is current; the older NEOYHCHAT_CONFIG_DIR and
+// YHCHAT_CONFIG_DIR names are still accepted.
 func configDirOverride() string {
-	if dir := os.Getenv("NEOYHCHAT_CONFIG_DIR"); dir != "" {
-		return dir
+	for _, name := range []string{"NEOYUNHU_CONFIG_DIR", "NEOYHCHAT_CONFIG_DIR", "YHCHAT_CONFIG_DIR"} {
+		if dir := os.Getenv(name); dir != "" {
+			return dir
+		}
 	}
-	return os.Getenv("YHCHAT_CONFIG_DIR")
+	return ""
 }
 
 // userHomeDir and userConfigDir are variables so tests can override them.
@@ -89,7 +95,7 @@ type Store struct {
 }
 
 // DefaultPath returns the config file path for the current user:
-// ~/.neoyhchat/config.json.
+// ~/.neoyunhu/config.json.
 func DefaultPath() (string, error) {
 	if dir := configDirOverride(); dir != "" {
 		return filepath.Join(dir, "config.json"), nil
@@ -108,11 +114,15 @@ func legacyPaths() []string {
 		return nil
 	}
 	var paths []string
-	if home, err := userHomeDir(); err == nil && home != "" {
-		paths = append(paths, filepath.Join(home, legacyConfigDirName, "config.json"))
-	}
-	if base, err := userConfigDir(); err == nil && base != "" {
-		paths = append(paths, filepath.Join(base, legacyAppName, "config.json"))
+	home, homeErr := userHomeDir()
+	base, baseErr := userConfigDir()
+	for _, location := range legacyConfigLocations {
+		if homeErr == nil && home != "" {
+			paths = append(paths, filepath.Join(home, location.homeDir, "config.json"))
+		}
+		if baseErr == nil && base != "" {
+			paths = append(paths, filepath.Join(base, location.appName, "config.json"))
+		}
 	}
 	return paths
 }

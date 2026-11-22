@@ -7,7 +7,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"neoyhchat/internal/api"
+	"neoyunhu/internal/api"
 )
 
 // TestSanitizeDisplayText checks terminal-width-mismatched characters are

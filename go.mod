@@ -1,4 +1,4 @@
-module neoyhchat
+module neoyunhu
 
 go 1.24.0
 

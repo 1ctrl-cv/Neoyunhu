@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# neoyhchat 全量构建脚本（Linux / macOS / Git Bash 入口）。
+# neoyunhu 全量构建脚本（Linux / macOS / Git Bash 入口）。
 #
 # 实际构建逻辑在 tools/build（Go 实现，跨平台），因此 Windows 与 Linux 产物
 # 完全一致。本脚本只做参数转发。

@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"neoyhchat/internal/config"
+	"neoyunhu/internal/config"
 )
 
 // TestDeleteCurrentAccountWithFallback verifies that deleting the active

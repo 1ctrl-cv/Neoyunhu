@@ -13,8 +13,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"neoyhchat/internal/api"
-	"neoyhchat/internal/logging"
+	"neoyunhu/internal/api"
+	"neoyunhu/internal/logging"
 )
 
 // communityFocus identifies the focused pane of the community page.
@@ -1240,7 +1240,7 @@ func (m communityModel) editorView() string {
 		hint = "正在保存文章…"
 	}
 	return screenChromeTop(width, height,
-		titleAccentStyle.Render("▌ Neoyhchat"),
+		titleAccentStyle.Render("▌ Neoyunhu"),
 		subtitleStyle.Render("社区 · "+title),
 		m.editorLines(inner, bodyH),
 		hint)
@@ -1661,7 +1661,7 @@ func (m communityModel) View() string {
 	}
 
 	return screenChromeTop(width, height,
-		titleAccentStyle.Render("▌ Neoyhchat"),
+		titleAccentStyle.Render("▌ Neoyunhu"),
 		subtitleStyle.Render("社区"),
 		body,
 		m.viewHints(),

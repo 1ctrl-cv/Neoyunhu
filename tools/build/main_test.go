@@ -42,8 +42,8 @@ func TestValidateOutDirRejectsUnsafePaths(t *testing.T) {
 func TestPrepareOutDirKeepsUnknownFiles(t *testing.T) {
 	dir := t.TempDir()
 	artifacts := []string{
-		"neoyhchat-windows-amd64.exe",
-		"neoyhchat-linux-amd64",
+		"neoyunhu-windows-amd64.exe",
+		"neoyunhu-linux-amd64",
 	}
 	for _, name := range artifacts {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("old build"), 0o644); err != nil {
@@ -79,7 +79,7 @@ func TestPrepareOutDirKeepsUnknownFiles(t *testing.T) {
 // TestPrepareOutDirNoClean verifies -no-clean leaves old artifacts in place.
 func TestPrepareOutDirNoClean(t *testing.T) {
 	dir := t.TempDir()
-	artifact := filepath.Join(dir, "neoyhchat-linux-amd64")
+	artifact := filepath.Join(dir, "neoyunhu-linux-amd64")
 	if err := os.WriteFile(artifact, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}

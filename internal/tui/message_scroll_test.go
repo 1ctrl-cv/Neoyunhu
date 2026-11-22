@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"neoyhchat/internal/api"
+	"neoyunhu/internal/api"
 )
 
 // TestSelectionMarkerForOwnAndRecalledMessages verifies the left selection bar

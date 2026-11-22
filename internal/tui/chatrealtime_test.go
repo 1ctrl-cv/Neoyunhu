@@ -6,7 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"neoyhchat/internal/api"
+	"neoyunhu/internal/api"
 )
 
 // conversationByID finds one conversation in the chat model.

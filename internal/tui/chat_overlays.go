@@ -11,8 +11,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"neoyhchat/internal/api"
-	"neoyhchat/internal/cache"
+	"neoyunhu/internal/api"
+	"neoyunhu/internal/cache"
 )
 
 // chatOverlay identifies a modal-ish overlay inside the chat window.
@@ -574,7 +574,7 @@ func (m mainWindowModel) overlayView() string {
 	inner := width - 2*chromePadX
 	body := m.overlayBody(bodyH, inner)
 	return screenChromeTop(width, height,
-		titleAccentStyle.Render("▌ Neoyhchat"),
+		titleAccentStyle.Render("▌ Neoyunhu"),
 		subtitleStyle.Render(m.overlayTitle()),
 		body,
 		m.overlayHints(),
@@ -865,7 +865,7 @@ type mediaCachedMsg struct {
 	err  error
 }
 
-// cacheMediaCommand downloads an image/video into ~/.neoyhchat/cache.
+// cacheMediaCommand downloads an image/video into ~/.neoyunhu/cache.
 func cacheMediaCommand(msg api.Message) tea.Cmd {
 	url := ""
 	video := false

@@ -1,19 +1,19 @@
-// Command neoyhchat is a terminal user interface client for the Yunhu (云湖)
+// Command neoyunhu is a terminal user interface client for the Yunhu (云湖)
 // social platform. Current version implements login (email/password and SMS
 // verification code) plus the account overview home screen.
 //
 // Build for Windows and Linux:
 //
-//	go build -o neoyhchat .
-//	GOOS=linux GOARCH=amd64 go build -o neoyhchat-linux .
+//	go build -o neoyunhu .
+//	GOOS=linux GOARCH=amd64 go build -o neoyunhu-linux .
 //
 // Usage:
 //
-//	neoyhchat                  # start the TUI
-//	neoyhchat -version         # print version
-//	neoyhchat -config FILE     # use a custom config file
-//	neoyhchat -server URL      # point at another API server (debug/mock)
-//	neoyhchat -debug           # write HTTP/WebSocket debug logs
+//	neoyunhu                  # start the TUI
+//	neoyunhu -version         # print version
+//	neoyunhu -config FILE     # use a custom config file
+//	neoyunhu -server URL      # point at another API server (debug/mock)
+//	neoyunhu -debug           # write HTTP/WebSocket debug logs
 package main
 
 import (
@@ -27,11 +27,11 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"neoyhchat/internal/api"
-	"neoyhchat/internal/cache"
-	"neoyhchat/internal/config"
-	"neoyhchat/internal/logging"
-	"neoyhchat/internal/tui"
+	"neoyunhu/internal/api"
+	"neoyunhu/internal/cache"
+	"neoyunhu/internal/config"
+	"neoyunhu/internal/logging"
+	"neoyunhu/internal/tui"
 )
 
 func main() {
@@ -43,14 +43,14 @@ func main() {
 func run() (code int) {
 	var (
 		showVersion = flag.Bool("version", false, "打印版本号并退出")
-		configPath  = flag.String("config", "", "配置文件路径（默认: ~/.neoyhchat/config.json）")
+		configPath  = flag.String("config", "", "配置文件路径（默认: ~/.neoyunhu/config.json）")
 		serverURL   = flag.String("server", "", "API 服务器地址（默认: "+api.DefaultBaseURL+"）")
 		debugLog    = flag.Bool("debug", false, "记录 HTTP/WebSocket 调试日志")
 	)
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Printf("Neoyhchat %s\n", tui.Version)
+		fmt.Printf("Neoyunhu %s\n", tui.Version)
 		fmt.Printf("  commit: %s\n", tui.Commit)
 		fmt.Printf("  built:  %s\n", tui.BuildTime)
 		fmt.Printf("  go:     %s %s/%s\n", runtime.Version(), runtime.GOOS, runtime.GOARCH)
@@ -64,7 +64,7 @@ func run() (code int) {
 		if logging.IsFallback() {
 			fmt.Fprintf(os.Stderr, "日志提示: 主目录不可写，日志已改用临时文件 %s\n", logging.Path())
 		}
-		logging.Info("启动 Neoyhchat %s (commit %s, %s/%s, server=%s)",
+		logging.Info("启动 Neoyunhu %s (commit %s, %s/%s, server=%s)",
 			tui.Version, tui.Commit, runtime.GOOS, runtime.GOARCH, serverOrDefault(*serverURL))
 	}
 
@@ -111,13 +111,16 @@ func run() (code int) {
 	return 0
 }
 
-// envAPIBase returns the API base URL override. NEOYHCHAT_API_BASE is the
-// current name; YHCHAT_API_BASE is still accepted for old shells.
+// envAPIBase returns the API base URL override. NEOYUNHU_API_BASE is the
+// current name; NEOYHCHAT_API_BASE and YHCHAT_API_BASE are still accepted for
+// older shells.
 func envAPIBase() string {
-	if value := os.Getenv("NEOYHCHAT_API_BASE"); value != "" {
-		return value
+	for _, name := range []string{"NEOYUNHU_API_BASE", "NEOYHCHAT_API_BASE", "YHCHAT_API_BASE"} {
+		if value := os.Getenv(name); value != "" {
+			return value
+		}
 	}
-	return os.Getenv("YHCHAT_API_BASE")
+	return ""
 }
 
 // serverOrDefault returns the configured API base URL for logging.
