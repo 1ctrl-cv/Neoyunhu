@@ -262,7 +262,7 @@ message Status { int64 request_id = 1; int32 code = 2; string msg = 3; }
 ## 草稿同步（WebSocket）
 
 - 发送：`{"seq":..,"cmd":"inputInfo","data":{"chatId":..,"input":..,"deviceId":..}}`（覆盖式）。
-- 接收：`info.cmd="draft_input"`，`Any.value` 为 protobuf `MsgInput{chat_id=1,input=2}`；客户端在输入时每 ~1 秒同步一次，切换会话时保存/恢复，收到远端草稿时在输入框为空时填入。
+- 接收：`info.cmd="draft_input"`，`Any.value` 为 protobuf `MsgInput{chat_id=1,input=2}`；客户端每次输入变化立即同步（带递增序号，避免并发写导致旧草稿覆盖新草稿），切换会话时保存/恢复，收到远端草稿时在输入框为空时填入。
 
 ## 日志
 
@@ -301,6 +301,7 @@ message Status { int64 request_id = 1; int32 code = 2; string msg = 3; }
 - **评论点赞/取消**：`POST /v1/community/comment/comment-like`，JSON `{"id":<评论ID>}`，切换语义；实测点赞后 `isLiked` 变为 "1"。
 - **删除评论/楼中楼**：`POST /v1/community/comment/delete`，JSON **`{"commentId":<评论ID>}`**（不是 `id`，用 `id` 会返回 400 请求参数错误）；实测删除成功。
 - 以上写操作已用临时文章/临时评论实测并清理：创建→编辑→删除文章、创建评论→点赞→取消→删除评论均成功；临时内容已删除。
+
 
 
 
