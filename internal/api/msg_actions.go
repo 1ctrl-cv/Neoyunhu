@@ -429,12 +429,37 @@ func DecodeDraftInput(value []byte) (*DraftInput, error) {
 // deviceID 为空时使用 WSClient.Login.DeviceID。连接尚未建立（或已断开）时返回
 // ErrWSNotConnected，调用方可忽略草稿同步失败（草稿属于尽力而为的功能）。
 func (c *WSClient) SendInputInfo(chatID, input, deviceID string) error {
+	return c.sendInputInfo(chatID, input, deviceID, 0)
+}
+
+// SendInputInfoSeq sends a draft update carrying a monotonically increasing
+// sequence number. If a newer update for the same chat has already been
+// written, the stale one is dropped. This matters because each TUI command runs
+// concurrently: without ordering, "he" could reach the server after "hello",
+// leaving the other device with an old draft.
+func (c *WSClient) SendInputInfoSeq(chatID, input, deviceID string, seq uint64) error {
+	return c.sendInputInfo(chatID, input, deviceID, seq)
+}
+
+func (c *WSClient) sendInputInfo(chatID, input, deviceID string, seq uint64) error {
 	if c == nil {
 		return ErrWSNotConnected
 	}
 	chatID = strings.TrimSpace(chatID)
 	if chatID == "" {
 		return fmt.Errorf("会话 ID 不能为空")
+	}
+	if seq > 0 {
+		c.draftMu.Lock()
+		if c.draftSeq == nil {
+			c.draftSeq = map[string]uint64{}
+		}
+		if last, ok := c.draftSeq[chatID]; ok && seq <= last {
+			c.draftMu.Unlock()
+			return nil
+		}
+		c.draftSeq[chatID] = seq
+		c.draftMu.Unlock()
 	}
 	if deviceID == "" {
 		deviceID = c.Login.DeviceID

@@ -536,3 +536,43 @@ func TestSendInputInfoWritesPacket(t *testing.T) {
 		t.Fatal("timeout waiting for inputInfo frame")
 	}
 }
+
+func TestSendInputInfoSeqDropsStaleWrites(t *testing.T) {
+	clientConn, serverConn := net.Pipe()
+	defer func() { _ = clientConn.Close() }()
+	defer func() { _ = serverConn.Close() }()
+
+	client := NewWSClient("http://example.invalid", WSLoginInfo{DeviceID: "dev-1"})
+	client.conn = &WSConn{conn: clientConn, br: bufio.NewReader(clientConn)}
+	reader := bufio.NewReader(serverConn)
+
+	first := make(chan error, 1)
+	go func() { first <- client.SendInputInfoSeq("c1", "hello", "", 2) }()
+	opcode, _, payload, err := readWSFrame(reader)
+	if err != nil {
+		t.Fatalf("read first draft: %v", err)
+	}
+	if err := <-first; err != nil {
+		t.Fatalf("first SendInputInfoSeq: %v", err)
+	}
+	if opcode != wsOpText {
+		t.Fatalf("opcode = %d, want text", opcode)
+	}
+	var packet map[string]any
+	if err := json.Unmarshal(payload, &packet); err != nil {
+		t.Fatalf("decode packet: %v", err)
+	}
+	data, _ := packet["data"].(map[string]any)
+	if data["input"] != "hello" {
+		t.Fatalf("first draft = %v", data["input"])
+	}
+
+	// A stale update (lower sequence) must be dropped before writing.
+	if err := client.SendInputInfoSeq("c1", "he", "", 1); err != nil {
+		t.Fatalf("stale SendInputInfoSeq: %v", err)
+	}
+	_ = serverConn.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+	if _, _, _, err := readWSFrame(reader); err == nil {
+		t.Fatal("stale draft write was not dropped")
+	}
+}

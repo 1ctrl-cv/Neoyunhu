@@ -118,6 +118,12 @@ type WSClient struct {
 	conn    *WSConn
 	started bool
 
+	// Draft updates are fire-and-forget WebSocket writes. Sequence numbers
+	// per chat let the client drop stale writes that were scheduled before a
+	// newer one but execute later.
+	draftMu  sync.Mutex
+	draftSeq map[string]uint64
+
 	// hbInterval is the heartbeat period (overridable in tests).
 	hbInterval time.Duration
 }
