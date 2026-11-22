@@ -1,10 +1,10 @@
-// Package logging writes yhchat-tui logs to ~/.yhchat-tui/log/.
+// Package logging writes neoyhchat logs to ~/.neoyhchat/log/.
 //
 // Rotation happens both by day and by size, and all parameters live in the
 // constants below (no environment variables are needed):
 //
-//   - one file per day:  yhchat-tui-2026-11-21.log
-//   - same-day size rotation: yhchat-tui-2026-11-21.1.log, .2.log, ...
+//   - one file per day:  neoyhchat-2026-11-21.log
+//   - same-day size rotation: neoyhchat-2026-11-21.1.log, .2.log, ...
 //   - files older than keepLogDays are deleted automatically
 //
 // Logs never contain tokens, message bodies or other secrets.
@@ -28,9 +28,9 @@ import (
 )
 
 const (
-	dirName    = ".yhchat-tui"
+	dirName    = ".neoyhchat"
 	logDirName = "log"
-	logBase    = "yhchat-tui"
+	logBase    = "neoyhchat"
 
 	// maxLogSize is the size at which the active daily file is rotated.
 	maxLogSize = 5 << 20 // 5 MiB
@@ -52,7 +52,7 @@ var (
 	fallback bool
 )
 
-// Dir returns the primary log directory (~/.yhchat-tui/log).
+// Dir returns the primary log directory (~/.neoyhchat/log).
 func Dir() string {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
@@ -76,13 +76,13 @@ func IsFallback() bool {
 }
 
 // Init opens the log file. When the primary directory cannot be written it
-// falls back to <temp>/yhchat-tui/log and then to <cwd>/.yhchat-tui-log. When
+// falls back to <temp>/neoyhchat/log and then to <cwd>/.neoyhchat-log. When
 // debug is true, detailed HTTP/WS diagnostics are written as well.
 func Init(debug bool) error {
 	candidates := []string{Dir()}
-	candidates = append(candidates, filepath.Join(os.TempDir(), "yhchat-tui", logDirName))
+	candidates = append(candidates, filepath.Join(os.TempDir(), "neoyhchat", logDirName))
 	if cwd, err := os.Getwd(); err == nil {
-		candidates = append(candidates, filepath.Join(cwd, ".yhchat-tui-log"))
+		candidates = append(candidates, filepath.Join(cwd, ".neoyhchat-log"))
 	}
 
 	var lastErr error

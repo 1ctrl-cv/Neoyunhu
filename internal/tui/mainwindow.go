@@ -13,7 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"yhchat-tui/internal/api"
+	"neoyhchat/internal/api"
 )
 
 // timeNow and timeLocation are variables so tests can freeze time and use a
@@ -1859,7 +1859,7 @@ func (m mainWindowModel) View() string {
 	}
 	headerRight := wsDotStyle(connected).Render("●") + " " + okStyle.Render(name)
 	return screenChromeTop(width, height,
-		titleAccentStyle.Render("▌ 云湖 TUI"),
+		titleAccentStyle.Render("▌ Neoyhchat"),
 		headerRight,
 		body,
 		m.viewHints(),

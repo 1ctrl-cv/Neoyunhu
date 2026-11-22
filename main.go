@@ -1,19 +1,19 @@
-// Command yhchat-tui is a terminal user interface client for the Yunhu (云湖)
+// Command neoyhchat is a terminal user interface client for the Yunhu (云湖)
 // social platform. Current version implements login (email/password and SMS
 // verification code) plus the account overview home screen.
 //
 // Build for Windows and Linux:
 //
-//	go build -o yhchat-tui .
-//	GOOS=linux GOARCH=amd64 go build -o yhchat-tui-linux .
+//	go build -o neoyhchat .
+//	GOOS=linux GOARCH=amd64 go build -o neoyhchat-linux .
 //
 // Usage:
 //
-//	yhchat-tui                 # start the TUI
-//	yhchat-tui -version        # print version
-//	yhchat-tui -config FILE    # use a custom config file
-//	yhchat-tui -server URL     # point at another API server (debug/mock)
-//	yhchat-tui -debug          # write HTTP/WebSocket debug logs
+//	neoyhchat                  # start the TUI
+//	neoyhchat -version         # print version
+//	neoyhchat -config FILE     # use a custom config file
+//	neoyhchat -server URL      # point at another API server (debug/mock)
+//	neoyhchat -debug           # write HTTP/WebSocket debug logs
 package main
 
 import (
@@ -27,11 +27,11 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"yhchat-tui/internal/api"
-	"yhchat-tui/internal/cache"
-	"yhchat-tui/internal/config"
-	"yhchat-tui/internal/logging"
-	"yhchat-tui/internal/tui"
+	"neoyhchat/internal/api"
+	"neoyhchat/internal/cache"
+	"neoyhchat/internal/config"
+	"neoyhchat/internal/logging"
+	"neoyhchat/internal/tui"
 )
 
 func main() {
@@ -43,14 +43,14 @@ func main() {
 func run() (code int) {
 	var (
 		showVersion = flag.Bool("version", false, "打印版本号并退出")
-		configPath  = flag.String("config", "", "配置文件路径（默认: ~/.yhchat-tui/config.json）")
+		configPath  = flag.String("config", "", "配置文件路径（默认: ~/.neoyhchat/config.json）")
 		serverURL   = flag.String("server", "", "API 服务器地址（默认: "+api.DefaultBaseURL+"）")
 		debugLog    = flag.Bool("debug", false, "记录 HTTP/WebSocket 调试日志")
 	)
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Printf("yhchat-tui %s\n", tui.Version)
+		fmt.Printf("Neoyhchat %s\n", tui.Version)
 		fmt.Printf("  commit: %s\n", tui.Commit)
 		fmt.Printf("  built:  %s\n", tui.BuildTime)
 		fmt.Printf("  go:     %s %s/%s\n", runtime.Version(), runtime.GOOS, runtime.GOARCH)
@@ -64,7 +64,7 @@ func run() (code int) {
 		if logging.IsFallback() {
 			fmt.Fprintf(os.Stderr, "日志提示: 主目录不可写，日志已改用临时文件 %s\n", logging.Path())
 		}
-		logging.Info("启动 yhchat-tui %s (commit %s, %s/%s, server=%s)",
+		logging.Info("启动 Neoyhchat %s (commit %s, %s/%s, server=%s)",
 			tui.Version, tui.Commit, runtime.GOOS, runtime.GOARCH, serverOrDefault(*serverURL))
 	}
 
@@ -78,7 +78,7 @@ func run() (code int) {
 
 	server := *serverURL
 	if server == "" {
-		server = os.Getenv("YHCHAT_API_BASE")
+		server = envAPIBase()
 	}
 
 	store, err := config.Load(*configPath)
@@ -111,12 +111,21 @@ func run() (code int) {
 	return 0
 }
 
+// envAPIBase returns the API base URL override. NEOYHCHAT_API_BASE is the
+// current name; YHCHAT_API_BASE is still accepted for old shells.
+func envAPIBase() string {
+	if value := os.Getenv("NEOYHCHAT_API_BASE"); value != "" {
+		return value
+	}
+	return os.Getenv("YHCHAT_API_BASE")
+}
+
 // serverOrDefault returns the configured API base URL for logging.
 func serverOrDefault(configured string) string {
 	if configured != "" {
 		return configured
 	}
-	if env := os.Getenv("YHCHAT_API_BASE"); env != "" {
+	if env := envAPIBase(); env != "" {
 		return env
 	}
 	return api.DefaultBaseURL

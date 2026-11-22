@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"yhchat-tui/internal/api"
+	"neoyhchat/internal/api"
 )
 
 // TestRemoteDraftEventStoresDraft guards against assigning into the nil drafts

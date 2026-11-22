@@ -1,4 +1,4 @@
-module yhchat-tui
+module neoyhchat
 
 go 1.24.0
 

@@ -1,4 +1,4 @@
-// Command build is the cross-platform builder for yhchat-tui.
+// Command build is the cross-platform builder for neoyhchat.
 //
 // It is the implementation behind scripts/build.ps1 and scripts/build.sh:
 //
@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-const appName = "yhchat-tui"
+const appName = "neoyhchat"
 
 // options holds the command line configuration.
 type options struct {
@@ -94,14 +94,14 @@ func main() {
 
 // usageText returns the -help output.
 func usageText() string {
-	return `yhchat-tui 全量构建（Windows / macOS / Linux）
+	return `neoyhchat 全量构建（Windows / macOS / Linux）
 
 用法: go run ./tools/build [选项]
 （更常用的入口: pwsh -File scripts\build.ps1 或 ./scripts/build.sh，二者都会转发到这里）
 
 选项:
   -version <版本>   版本号（默认取 git tag，否则 0.1.0-dev+<commit>）
-  -out <目录>       输出目录（默认 <仓库>/dist；清理时只删除旧的 yhchat-tui-* 可执行文件）
+  -out <目录>       输出目录（默认 <仓库>/dist；清理时只删除旧的 neoyhchat-* 可执行文件）
   -targets <列表>   目标列表，逗号或空格分隔，默认:
                     windows/386 windows/amd64 windows/arm64
                     darwin/amd64 darwin/arm64
@@ -439,7 +439,7 @@ func parseTargets(spec string) ([]target, error) {
 // build
 
 // prepareOutDir creates the output directory and, unless noClean is set,
-// removes only previously built yhchat-tui executables. Unknown files and
+// removes only previously built neoyhchat executables. Unknown files and
 // subdirectories are never touched so -out cannot destroy user data.
 func prepareOutDir(outDir string, noClean bool) error {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
@@ -468,7 +468,7 @@ func prepareOutDir(outDir string, noClean bool) error {
 }
 
 // validateOutDir rejects obviously dangerous output directories. Even though
-// prepareOutDir only removes yhchat-tui-* files, pointing -out at a repository
+// prepareOutDir only removes neoyhchat-* files, pointing -out at a repository
 // root or an ancestor is still a mistake worth refusing.
 func validateOutDir(outDir, repoRoot string) error {
 	outDir = filepath.Clean(outDir)

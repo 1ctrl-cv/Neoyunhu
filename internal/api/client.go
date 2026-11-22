@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"yhchat-tui/internal/logging"
+	"neoyhchat/internal/logging"
 )
 
 const (
@@ -34,7 +34,7 @@ const (
 	DefaultTimeout = 30 * time.Second
 	// maxBodyBytes protects against unexpectedly huge responses.
 	maxBodyBytes = 8 << 20
-	userAgent    = "yhchat-tui/0.1 (+go)"
+	userAgent    = "neoyhchat/0.1 (+go)"
 )
 
 // Client talks to the Yunhu HTTP API.

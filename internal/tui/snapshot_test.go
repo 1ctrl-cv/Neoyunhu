@@ -8,8 +8,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"yhchat-tui/internal/api"
-	"yhchat-tui/internal/config"
+	"neoyhchat/internal/api"
+	"neoyhchat/internal/config"
 )
 
 // snapshotter writes/compares plain-text renderings of the TUI views. Run

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"yhchat-tui/internal/api"
+	"neoyhchat/internal/api"
 )
 
 // TestMessagesLoadedForOtherChatKeepsViewState ensures a late history response

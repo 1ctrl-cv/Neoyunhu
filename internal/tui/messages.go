@@ -3,7 +3,7 @@ package tui
 import (
 	"image"
 
-	"yhchat-tui/internal/api"
+	"neoyhchat/internal/api"
 )
 
 // Internal Bubble Tea messages exchanged between the screens and the root App.

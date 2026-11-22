@@ -3,8 +3,8 @@ package tui
 import (
 	"testing"
 
-	"yhchat-tui/internal/api"
-	"yhchat-tui/internal/config"
+	"neoyhchat/internal/api"
+	"neoyhchat/internal/config"
 )
 
 // TestConcurrentExpiryKeepsSwitchedAccount reproduces two 401 results for the

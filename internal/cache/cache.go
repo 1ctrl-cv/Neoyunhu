@@ -1,5 +1,5 @@
 // Package cache stores downloaded media (images/videos/avatars) under
-// ~/.yhchat-tui/cache so repeated views do not re-download the same file.
+// ~/.neoyhchat/cache so repeated views do not re-download the same file.
 package cache
 
 import (
@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	dirName     = ".yhchat-tui"
+	dirName     = ".neoyhchat"
 	cacheDir    = "cache"
 	maxImage    = 30 << 20  // 30 MiB
 	maxVideo    = 200 << 20 // 200 MiB
@@ -44,7 +44,7 @@ var allowPrivateHosts bool
 // pruneMu serializes Prune calls (it can run from several download goroutines).
 var pruneMu sync.Mutex
 
-// Dir returns the cache directory (~/.yhchat-tui/cache).
+// Dir returns the cache directory (~/.neoyhchat/cache).
 func Dir() string {
 	if dirOverride != "" {
 		return dirOverride
