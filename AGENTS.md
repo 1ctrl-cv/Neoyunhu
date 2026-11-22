@@ -4,7 +4,7 @@
 
 ## 项目概览
 
-`neoyhchat`（项目名 Neoyhchat）是云湖（Yunhu）社交平台的终端客户端，Go + [Bubble Tea](https://github.com/charmbracelet/bubbletea) 实现，支持 Windows / macOS / Linux。
+`neoyunhu`（项目名 Neoyunhu）是云湖（Yunhu）社交平台的终端客户端，Go + [Bubble Tea](https://github.com/charmbracelet/bubbletea) 实现，支持 Windows / macOS / Linux。
 
 当前里程碑：
 
@@ -25,7 +25,7 @@ go vet ./...
 go test ./... -count=1
 ```
 
-- 单一二进制构建：`go build -o neoyhchat .`
+- 单一二进制构建：`go build -o neoyunhu .`
 - 全量构建（检查 + 测试 + 12 个目标交叉编译，只产出可执行文件）：
 
 ```powershell
@@ -46,9 +46,9 @@ $env:UPDATE_SNAPSHOTS="1"; go test ./internal/tui -run TestViewSnapshots -count=
 main.go                      入口：flag 解析 + tea 程序启动
 internal/api/                HTTP 客户端：登录、会话/消息、通讯录、社区、个人资料、群资料/成员、媒体上传（protobuf + JSON）
                               + 手写 RFC6455 WebSocket 客户端（ws.go/ws_proto.go：实时消息、心跳、重连、草稿）
-internal/config/             token / 设备 ID / 多账号持久化（`~/.neoyhchat/config.json`）
-internal/logging/            日志（`~/.neoyhchat/log/`，按天分文件 + 单文件超过 5MB 再切分备份，保留最近 7 天；轮转参数为代码常量，无环境变量；主目录不可写时依次回退系统临时目录、当前目录）
-internal/cache/              媒体缓存（`~/.neoyhchat/cache/`；下载串行化、启动时按 512 MiB 淘汰、拒绝本机/内网 URL）
+internal/config/             token / 设备 ID / 多账号持久化（`~/.neoyunhu/config.json`）
+internal/logging/            日志（`~/.neoyunhu/log/`，按天分文件 + 单文件超过 5MB 再切分备份，保留最近 7 天；轮转参数为代码常量，无环境变量；主目录不可写时依次回退系统临时目录、当前目录）
+internal/cache/              媒体缓存（`~/.neoyunhu/cache/`；下载串行化、启动时按 512 MiB 淘汰、拒绝本机/内网 URL）
 internal/tui/                所有界面：app 根模型、登录页、聊天（mainwindow + chat_overlays）、通讯录、
                              社区、我的（home）、共享侧边栏（shell）、样式、快照测试
 internal/captchaimg/         图形验证码 → ANSI 半块字符渲染（含真实图片 fixture）
@@ -61,7 +61,7 @@ vendor/                      依赖（提交进仓库，离线构建）
 ## 代码约定
 
 - 代码风格：`gofmt` 必须干净；`go vet` 必须通过。注释中英文均可，用户可见文案使用中文。
-- 项目对外名称为 **Neoyhchat**；代码中的模块路径、二进制名、配置目录、日志名等统一使用全小写 `neoyhchat`（或短名 `nyh`），不要写 `NeoYhchat` / `NeoYhChat` 等驼峰变体。旧名 `yhchat-tui` 只允许出现在旧配置/环境变量迁移兼容代码和上游 API 文档引用中。
+- 项目对外名称为 **Neoyunhu**；代码中的模块路径、二进制名、配置目录、日志名等统一使用全小写 `neoyunhu`（或短名 `nyh`），不要使用 `NeoYunhu` / `NeoYunHu` 等驼峰模块名。旧名 `yhchat-tui`、`neoyhchat` 只允许出现在旧配置/环境变量迁移兼容代码和上游 API 文档引用中。
 - **不要随意新增第三方依赖**。确需新增时：`go get` 后执行 `go mod tidy && go mod vendor`，并提交
   `go.mod`、`go.sum`、`vendor/`。
 - UI 统一使用全终端布局：`internal/tui/layout.go` 的 `screenChrome*`（顶部标题栏 + 分隔线 + 内容 + 底部快捷键提示栏）。
@@ -87,9 +87,9 @@ vendor/                      依赖（提交进仓库，离线构建）
 ## 安全
 
 - 不提交 token/密码/个人配置；`dist/`、`.gopath/`、`.gocache/`、`.gomodcache/`、`_tools/` 已在 `.gitignore`。
-- 运行时 token 只保存在 `~/.neoyhchat/config.json`（Unix 下 0600；Windows 上权限位不生效，默认位置依赖 `%USERPROFILE%` 的目录 ACL，自定义 `-config` 路径需自行保护），不打印到 UI/日志。**不保存手机号，也不在界面回填/显示手机号**（含掩码形式）；手机号只在当前登录请求中使用。
+- 运行时 token 只保存在 `~/.neoyunhu/config.json`（Unix 下 0600；Windows 上权限位不生效，默认位置依赖 `%USERPROFILE%` 的目录 ACL，自定义 `-config` 路径需自行保护），不打印到 UI/日志。**不保存手机号，也不在界面回填/显示手机号**（含掩码形式）；手机号只在当前登录请求中使用。
 - emoji 输入/发送已支持；显示效果取决于终端字体（缺少字形时可能显示为方块）。
-- 测试/文档只允许使用保留示例号 `13800000000`、`13800001234`（掩码形式 `138****1234`）；禁止从 `~/.neoyhchat/config.json` 或真实账号界面复制手机号、邮箱、token 到任何文件、快照或提交信息（`internal/privacycheck` 测试会扫描仓库）。
+- 测试/文档只允许使用保留示例号 `13800000000`、`13800001234`（掩码形式 `138****1234`）；禁止从 `~/.neoyunhu/config.json` 或真实账号界面复制手机号、邮箱、token 到任何文件、快照或提交信息（`internal/privacycheck` 测试会扫描仓库）。
 - 日志不得写入 token、消息正文或文件内容（当前只记录 HTTP 方法/路径/状态/耗时与 WS 生命周期/命令名）；媒体缓存只保存公开 CDN 内容。
 - 不要把用户的真实 token 硬编码进源码或测试。
 

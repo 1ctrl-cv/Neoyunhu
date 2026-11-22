@@ -256,7 +256,7 @@ message Status { int64 request_id = 1; int32 code = 2; string msg = 3; }
 3. 七牛直传：凭证形如 `AK:...`；从策略无法解析 bucket 时回退 `https://upload.qiniup.com`；multipart 字段 `token`、`key`、`file`，key 使用 `md5(文件)+扩展名`。
 4. 发送：图片消息 `content_type=2` + `content.image_url`；文件消息 `content_type=4` + `content.file_name/file_url/file_size`。
 5. 头像：上传图片后调用 `POST /v1/user/edit-avatar`（`EditAvatarRequest{url=2}`）。
-6. 缓存：下载的图片/视频缓存到 `~/.neoyhchat/cache/`（sha256(URL)+扩展名，原子写入，图片 30MB / 视频 200MB 上限；同一 URL 串行下载，启动时按 512 MiB 淘汰，拒绝本机/内网 URL）。
+6. 缓存：下载的图片/视频缓存到 `~/.neoyunhu/cache/`（sha256(URL)+扩展名，原子写入，图片 30MB / 视频 200MB 上限；同一 URL 串行下载，启动时按 512 MiB 淘汰，拒绝本机/内网 URL）。
 7. 上传：文件以流式 multipart 直传（不整体读入内存），单次上传超时 5 分钟。
 
 ## 草稿同步（WebSocket）
@@ -266,7 +266,7 @@ message Status { int64 request_id = 1; int32 code = 2; string msg = 3; }
 
 ## 日志
 
-- 目录 `~/.neoyhchat/log/`：按天生成 `neoyhchat-YYYY-MM-DD.log`；当天文件超过 5MB 再切分为 `.1.log`…`.5.log`；保留最近 7 天。参数为 `internal/logging` 中的代码常量（`maxLogSize` / `keepLogDays` / `keepSizeBackups`），不使用环境变量。
+- 目录 `~/.neoyunhu/log/`：按天生成 `neoyunhu-YYYY-MM-DD.log`；当天文件超过 5MB 再切分为 `.1.log`…`.5.log`；保留最近 7 天。参数为 `internal/logging` 中的代码常量（`maxLogSize` / `keepLogDays` / `keepSizeBackups`），不使用环境变量。
 - 记录 HTTP 方法/路径/状态码/耗时（DEBUG 级需启动参数 `-debug`）、WS 连接/断开/事件命令、启动/退出/错误；不记录 token、消息正文与文件内容。
 
 ## 社区文章列表的 amountNum（2026-11 实测）
