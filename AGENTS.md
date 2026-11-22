@@ -67,6 +67,7 @@ vendor/                      依赖（提交进仓库，离线构建）
   所有行宽高必须铺满终端；新增界面需在 `TestViewFitsTerminal` 的尺寸集合下通过。
 - 样式集中在 `internal/tui/styles.go`，不要在 View 里重复内联颜色。
 - **Bubble Tea textinput 的 placeholder 必须是 ASCII**：CJK placeholder 会触发 upstream 渲染 NUL 字节的 bug。
+- Windows 控制台输入的非 BMP 字符（如 emoji）会以两条 UTF-16 代理对 KeyMsg 到达，由 App.normalizeKey 合并后再路由；新增输入入口必须走 App.Update 的 KeyMsg 归一化，不能直接处理原始按键。
 - 页面统一通过 `internal/tui/shell.go` 的 `renderSidebar` 渲染侧边栏，通过 `switchSectionMsg` 切换页面；新增页面需同时更新 App 的 screen/路由/View 与 `TestViewFitsTerminal`。
 - 实时消息统一由 `internal/api.WSClient` 产生 `WSEvent`，App 通过 `wsEventMsg{ws: client, ...}` 转发给聊天模型；`wsEventMsg` 必须携带来源 client，App 只处理当前连接的事件/关闭信号。测试中必须设置 `app.wsEnabled=false`，禁止建立真实 WebSocket 连接（WS 层测试使用本地假 TCP 服务器）。
 - 时间格式必须使用 `timeNow` / `timeLocation`（`internal/tui/mainwindow.go`），测试会冻结时间保证快照确定性。
@@ -85,6 +86,7 @@ vendor/                      依赖（提交进仓库，离线构建）
 
 - 不提交 token/密码/个人配置；`dist/`、`.gopath/`、`.gocache/`、`.gomodcache/`、`_tools/` 已在 `.gitignore`。
 - 运行时 token 只保存在 `~/.yhchat-tui/config.json`（Unix 下 0600；Windows 上权限位不生效，默认位置依赖 `%USERPROFILE%` 的目录 ACL，自定义 `-config` 路径需自行保护），不打印到 UI/日志。**不保存手机号，也不在界面回填/显示手机号**（含掩码形式）；手机号只在当前登录请求中使用。
+- emoji 输入/发送已支持；显示效果取决于终端字体（缺少字形时可能显示为方块）。
 - 测试/文档只允许使用保留示例号 `13800000000`、`13800001234`（掩码形式 `138****1234`）；禁止从 `~/.yhchat-tui/config.json` 或真实账号界面复制手机号、邮箱、token 到任何文件、快照或提交信息（`internal/privacycheck` 测试会扫描仓库）。
 - 日志不得写入 token、消息正文或文件内容（当前只记录 HTTP 方法/路径/状态/耗时与 WS 生命周期/命令名）；媒体缓存只保存公开 CDN 内容。
 - 不要把用户的真实 token 硬编码进源码或测试。
@@ -102,6 +104,7 @@ vendor/                      依赖（提交进仓库，离线构建）
 - 上游 API 文档：`../yhchatAPI/src/api/v1/*.md`、`../yhchatAPI/src/full.proto`、`../yhchatAPI/src/api/wss/`
 - 本项目 API 实测记录：[`docs/API_NOTES.md`](docs/API_NOTES.md)
 - 登录里程碑独立验收报告：[`docs/VERIFICATION.md`](docs/VERIFICATION.md)
+
 
 
 
