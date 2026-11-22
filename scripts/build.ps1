@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    yhchat-tui 全量构建脚本（Windows / PowerShell 入口）。
+    neoyhchat 全量构建脚本（Windows / PowerShell 入口）。
 
 .DESCRIPTION
     实际构建逻辑在 tools/build（Go 实现，跨平台），因此 Windows 与 Linux 产物

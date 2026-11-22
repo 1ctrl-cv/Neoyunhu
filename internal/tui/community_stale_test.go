@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"yhchat-tui/internal/api"
+	"neoyhchat/internal/api"
 )
 
 // TestStaleCommunityPostsIgnored verifies a late page for another community

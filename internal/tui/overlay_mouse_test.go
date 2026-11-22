@@ -5,7 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"yhchat-tui/internal/api"
+	"neoyhchat/internal/api"
 )
 
 // clickBody sends a left click at body-local coordinates.

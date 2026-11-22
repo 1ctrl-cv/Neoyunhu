@@ -1,17 +1,18 @@
-// Package config persists yhchat-tui settings (login token, device id and
+// Package config persists neoyhchat settings (login token, device id and
 // convenience preferences) in the user's home directory.
 //
 // The config file lives at:
 //
-//	~/.yhchat-tui/config.json
+//	~/.neoyhchat/config.json
 //
 // which maps to:
-//   - Windows: %USERPROFILE%\.yhchat-tui\config.json
-//   - Linux/macOS: $HOME/.yhchat-tui/config.json
+//   - Windows: %USERPROFILE%\.neoyhchat\config.json
+//   - Linux/macOS: $HOME/.neoyhchat/config.json
 //
-// A legacy location (<user config dir>/yhchat-tui/config.json, e.g.
-// %AppData%\yhchat-tui\config.json) is migrated automatically on first load.
-// Set YHCHAT_CONFIG_DIR to override the directory (useful for testing).
+// Legacy locations from the previous name (<home>/.yhchat-tui/config.json and
+// <user config dir>/yhchat-tui/config.json) are migrated automatically on
+// first load. Set NEOYHCHAT_CONFIG_DIR (or the older YHCHAT_CONFIG_DIR) to
+// override the directory (useful for testing).
 package config
 
 import (
@@ -27,11 +28,27 @@ import (
 	"sync"
 )
 
-// AppName is used to build the config directory name.
-const AppName = "yhchat-tui"
+// AppName is used to build the config directory name and legacy paths.
+const AppName = "neoyhchat"
 
 // configDirName is the hidden directory created in the user's home directory.
-const configDirName = ".yhchat-tui"
+const configDirName = ".neoyhchat"
+
+// Legacy locations kept for migration from the previous project name.
+const (
+	legacyAppName       = "yhchat-tui"
+	legacyConfigDirName = ".yhchat-tui"
+)
+
+// configDirOverride returns the directory override from the environment. The
+// NEOYHCHAT_CONFIG_DIR name is current; YHCHAT_CONFIG_DIR is still accepted for
+// configurations created before the rename.
+func configDirOverride() string {
+	if dir := os.Getenv("NEOYHCHAT_CONFIG_DIR"); dir != "" {
+		return dir
+	}
+	return os.Getenv("YHCHAT_CONFIG_DIR")
+}
 
 // userHomeDir and userConfigDir are variables so tests can override them.
 var (
@@ -72,9 +89,9 @@ type Store struct {
 }
 
 // DefaultPath returns the config file path for the current user:
-// ~/.yhchat-tui/config.json.
+// ~/.neoyhchat/config.json.
 func DefaultPath() (string, error) {
-	if dir := os.Getenv("YHCHAT_CONFIG_DIR"); dir != "" {
+	if dir := configDirOverride(); dir != "" {
 		return filepath.Join(dir, "config.json"), nil
 	}
 	home, err := userHomeDir()
@@ -84,19 +101,20 @@ func DefaultPath() (string, error) {
 	return filepath.Join(home, configDirName, "config.json"), nil
 }
 
-// legacyPath returns the previous config location
-// (<user config dir>/yhchat-tui/config.json), or "" when unavailable or when
-// the location is explicitly overridden with YHCHAT_CONFIG_DIR.
-func legacyPath() string {
-	if os.Getenv("YHCHAT_CONFIG_DIR") != "" {
-		return ""
+// legacyPaths returns the config locations used by older releases, newest
+// first. An explicit config directory override disables legacy migration.
+func legacyPaths() []string {
+	if configDirOverride() != "" {
+		return nil
 	}
-	base, err := userConfigDir()
-	if err != nil {
-		return ""
+	var paths []string
+	if home, err := userHomeDir(); err == nil && home != "" {
+		paths = append(paths, filepath.Join(home, legacyConfigDirName, "config.json"))
 	}
-	path := filepath.Join(base, AppName, "config.json")
-	return path
+	if base, err := userConfigDir(); err == nil && base != "" {
+		paths = append(paths, filepath.Join(base, legacyAppName, "config.json"))
+	}
+	return paths
 }
 
 // Load reads the config file. A missing file yields an empty config; a config
@@ -123,20 +141,21 @@ func Load(path string) (*Store, error) {
 
 	raw, err := os.ReadFile(path)
 	migrated := false
-	legacy := ""
 	legacyLoaded := false
 	if errors.Is(err, os.ErrNotExist) && isDefaultLocation {
-		// Migrate the legacy config location on first run after the move. Only
+		// Migrate a legacy config location on first run after the rename. Only
 		// the default location is migrated; a custom -config path must never
 		// read or delete another location's secrets.
-		if legacy = legacyTarget(path); legacy != "" {
-			if legacyRaw, legacyErr := os.ReadFile(legacy); legacyErr == nil {
+		for _, candidate := range legacyPaths() {
+			if candidate == "" || candidate == path {
+				continue
+			}
+			if legacyRaw, legacyErr := os.ReadFile(candidate); legacyErr == nil {
 				raw = legacyRaw
 				err = nil
 				migrated = true
 				legacyLoaded = true
-			} else {
-				legacy = ""
+				break
 			}
 		}
 	}
@@ -188,10 +207,18 @@ func Load(path string) (*Store, error) {
 				warn = fmt.Errorf("配置无法保存到 %s: %w", path, saveErr)
 			}
 		} else if legacyLoaded {
-			// The new location now holds the migrated data; leaving the old
-			// file behind would keep the legacy token/phone fields on disk.
-			if removeErr := os.Remove(legacy); removeErr != nil && warn == nil {
-				warn = fmt.Errorf("旧配置已迁移，但删除 %s 失败: %w", legacy, removeErr)
+			// The new location now holds the migrated data; remove the old
+			// files so stale tokens/phone fields do not stay on disk.
+			for _, oldPath := range legacyPaths() {
+				if oldPath == "" || oldPath == path {
+					continue
+				}
+				if _, statErr := os.Stat(oldPath); statErr != nil {
+					continue
+				}
+				if removeErr := os.Remove(oldPath); removeErr != nil && warn == nil {
+					warn = fmt.Errorf("旧配置已迁移，但删除 %s 失败: %w", oldPath, removeErr)
+				}
 			}
 		}
 	}
@@ -232,16 +259,6 @@ var (
 	configFullPhoneRe   = regexp.MustCompile(`\b1[3-9][0-9]{9}\b`)
 	configMaskedPhoneRe = regexp.MustCompile(`\b1[3-9][0-9]\*{4}[0-9]{4}\b`)
 )
-
-// legacyTarget returns the legacy config location when it is relevant for the
-// given destination path.
-func legacyTarget(path string) string {
-	legacy := legacyPath()
-	if legacy == "" || legacy == path {
-		return ""
-	}
-	return legacy
-}
 
 // Save atomically writes the config file (0600). The file is fsynced before
 // the rename so a crash cannot leave a truncated config behind.

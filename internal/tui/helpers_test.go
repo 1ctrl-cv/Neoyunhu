@@ -21,8 +21,8 @@ import (
 	"github.com/muesli/termenv"
 	"google.golang.org/protobuf/encoding/protowire"
 
-	"yhchat-tui/internal/api"
-	"yhchat-tui/internal/config"
+	"neoyhchat/internal/api"
+	"neoyhchat/internal/config"
 )
 
 const (

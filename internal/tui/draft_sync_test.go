@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"yhchat-tui/internal/api"
+	"neoyhchat/internal/api"
 )
 
 // TestDraftSyncSendsEveryChange guards the regression where a 900ms throttle

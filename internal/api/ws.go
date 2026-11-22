@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"yhchat-tui/internal/logging"
+	"neoyhchat/internal/logging"
 )
 
 // wsGUID is the RFC 6455 handshake magic string.

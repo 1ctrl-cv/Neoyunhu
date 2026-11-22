@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"yhchat-tui/internal/api"
+	"neoyhchat/internal/api"
 )
 
 // TestChatSendResultAppliesOffScreen guards the regression where switching to

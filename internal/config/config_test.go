@@ -98,7 +98,7 @@ func TestLoadCorruptConfigBacksUp(t *testing.T) {
 
 func TestDefaultPathHonoursEnvOverride(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("YHCHAT_CONFIG_DIR", dir)
+	t.Setenv("NEOYHCHAT_CONFIG_DIR", dir)
 	path, err := DefaultPath()
 	if err != nil {
 		t.Fatalf("DefaultPath: %v", err)
@@ -110,7 +110,7 @@ func TestDefaultPathHonoursEnvOverride(t *testing.T) {
 
 func TestLoadHonoursEnvOverride(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("YHCHAT_CONFIG_DIR", dir)
+	t.Setenv("NEOYHCHAT_CONFIG_DIR", dir)
 	store, err := Load("")
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -155,7 +155,7 @@ func TestSaveIsAtomicJSON(t *testing.T) {
 
 func TestDefaultPathUsesHomeDirectory(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("YHCHAT_CONFIG_DIR", "")
+	t.Setenv("NEOYHCHAT_CONFIG_DIR", "")
 	previous := userHomeDir
 	userHomeDir = func() (string, error) { return home, nil }
 	t.Cleanup(func() { userHomeDir = previous })
@@ -164,7 +164,7 @@ func TestDefaultPathUsesHomeDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DefaultPath: %v", err)
 	}
-	want := filepath.Join(home, ".yhchat-tui", "config.json")
+	want := filepath.Join(home, ".neoyhchat", "config.json")
 	if path != want {
 		t.Fatalf("path = %q, want %q", path, want)
 	}
@@ -173,7 +173,7 @@ func TestDefaultPathUsesHomeDirectory(t *testing.T) {
 func TestLoadMigratesLegacyConfig(t *testing.T) {
 	home := t.TempDir()
 	legacyDir := t.TempDir()
-	t.Setenv("YHCHAT_CONFIG_DIR", "")
+	t.Setenv("NEOYHCHAT_CONFIG_DIR", "")
 
 	previousHome := userHomeDir
 	previousConfig := userConfigDir
@@ -184,7 +184,7 @@ func TestLoadMigratesLegacyConfig(t *testing.T) {
 		userConfigDir = previousConfig
 	})
 
-	legacyPath := filepath.Join(legacyDir, AppName, "config.json")
+	legacyPath := filepath.Join(legacyDir, legacyAppName, "config.json")
 	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestLoadMigratesLegacyConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	wantPath := filepath.Join(home, ".yhchat-tui", "config.json")
+	wantPath := filepath.Join(home, ".neoyhchat", "config.json")
 	if store.Path != wantPath {
 		t.Fatalf("path = %q, want %q", store.Path, wantPath)
 	}
@@ -219,12 +219,70 @@ func TestLoadMigratesLegacyConfig(t *testing.T) {
 	}
 }
 
+// TestLoadMigratesOldHomeDirConfig covers upgrades from the previous project
+// name, where the config lived in ~/.yhchat-tui instead of ~/.neoyhchat.
+func TestLoadMigratesOldHomeDirConfig(t *testing.T) {
+	home := t.TempDir()
+	configRoot := t.TempDir()
+	t.Setenv("NEOYHCHAT_CONFIG_DIR", "")
+	t.Setenv("YHCHAT_CONFIG_DIR", "")
+
+	previousHome := userHomeDir
+	previousConfig := userConfigDir
+	userHomeDir = func() (string, error) { return home, nil }
+	userConfigDir = func() (string, error) { return configRoot, nil }
+	t.Cleanup(func() {
+		userHomeDir = previousHome
+		userConfigDir = previousConfig
+	})
+
+	oldPath := filepath.Join(home, legacyConfigDirName, "config.json")
+	if err := os.MkdirAll(filepath.Dir(oldPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	oldConfig := Config{Token: "old-token", DeviceID: "old-device"}
+	raw, _ := json.Marshal(oldConfig)
+	if err := os.WriteFile(oldPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := Load("")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	wantPath := filepath.Join(home, configDirName, "config.json")
+	if store.Path != wantPath {
+		t.Fatalf("path = %q, want %q", store.Path, wantPath)
+	}
+	if store.Data.Token != "old-token" || store.Data.DeviceID != "old-device" {
+		t.Fatalf("old home config not migrated: %+v", store.Data)
+	}
+	if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
+		t.Fatalf("old home config still exists: %v", err)
+	}
+}
+
+// TestDefaultPathHonoursLegacyEnvOverride keeps existing shell setups working
+// after the environment variable rename.
+func TestDefaultPathHonoursLegacyEnvOverride(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("NEOYHCHAT_CONFIG_DIR", "")
+	t.Setenv("YHCHAT_CONFIG_DIR", dir)
+	path, err := DefaultPath()
+	if err != nil {
+		t.Fatalf("DefaultPath: %v", err)
+	}
+	if path != filepath.Join(dir, "config.json") {
+		t.Fatalf("path = %q, want %q", path, filepath.Join(dir, "config.json"))
+	}
+}
+
 // TestLoadCustomPathDoesNotMigrateLegacy ensures a custom -config path never
 // reads or removes secrets from the legacy/default location.
 func TestLoadCustomPathDoesNotMigrateLegacy(t *testing.T) {
 	home := t.TempDir()
 	legacyDir := t.TempDir()
-	t.Setenv("YHCHAT_CONFIG_DIR", "")
+	t.Setenv("NEOYHCHAT_CONFIG_DIR", "")
 	previousHome := userHomeDir
 	previousConfig := userConfigDir
 	userHomeDir = func() (string, error) { return home, nil }
@@ -234,7 +292,7 @@ func TestLoadCustomPathDoesNotMigrateLegacy(t *testing.T) {
 		userConfigDir = previousConfig
 	})
 
-	legacyPath := filepath.Join(legacyDir, AppName, "config.json")
+	legacyPath := filepath.Join(legacyDir, legacyAppName, "config.json")
 	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -11,8 +11,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"yhchat-tui/internal/api"
-	"yhchat-tui/internal/config"
+	"neoyhchat/internal/api"
+	"neoyhchat/internal/config"
 )
 
 // profileFocus identifies the focused pane of the "我的" page.
@@ -925,7 +925,7 @@ func (m homeModel) View() string {
 	body := joinColumns(sidebar, menu, detail)
 
 	return screenChromeTop(width, height,
-		titleAccentStyle.Render("▌ 云湖 TUI"),
+		titleAccentStyle.Render("▌ Neoyhchat"),
 		okStyle.Render("● 我的"),
 		body,
 		m.viewHints(),
@@ -1131,14 +1131,14 @@ func (m homeModel) detailColumn(bodyH, width int) []string {
 		lines = append(lines, titleAccentStyle.Render("关于"), "")
 		lines = append(lines, m.detailRow(width, "作者", "1ctrl-cv"), "")
 		lines = append(lines,
-			m.detailRow(width, "程序", "yhchat-tui"),
+			m.detailRow(width, "程序", "neoyhchat"),
 			m.detailRow(width, "版本", Version),
 			m.detailRow(width, "构建", BuildTime),
 			m.detailRow(width, "commit", Commit),
 			m.detailRow(width, "引擎", "Go + Bubble Tea"),
 		)
 		lines = append(lines, "")
-		lines = append(lines, hintStyle.Render(truncate(" 项目地址：https://github.com/1ctrl-cv/yhchat-TUI", maxInt(8, width-2))))
+		lines = append(lines, hintStyle.Render(truncate(" 项目地址：https://github.com/1ctrl-cv/Neoyhchat", maxInt(8, width-2))))
 	case detailPlaceholderCreateGroup, detailPlaceholderCreateBot, detailPlaceholderBotConsole:
 		lines = append(lines, titleAccentStyle.Render(truncate(m.placeholderTitle(), maxInt(8, width-2))), "")
 		lines = append(lines, hintStyle.Render(" 该功能将在后续版本实现。"))

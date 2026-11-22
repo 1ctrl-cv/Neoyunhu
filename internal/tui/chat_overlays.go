@@ -11,8 +11,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"yhchat-tui/internal/api"
-	"yhchat-tui/internal/cache"
+	"neoyhchat/internal/api"
+	"neoyhchat/internal/cache"
 )
 
 // chatOverlay identifies a modal-ish overlay inside the chat window.
@@ -574,7 +574,7 @@ func (m mainWindowModel) overlayView() string {
 	inner := width - 2*chromePadX
 	body := m.overlayBody(bodyH, inner)
 	return screenChromeTop(width, height,
-		titleAccentStyle.Render("▌ 云湖 TUI"),
+		titleAccentStyle.Render("▌ Neoyhchat"),
 		subtitleStyle.Render(m.overlayTitle()),
 		body,
 		m.overlayHints(),
@@ -865,7 +865,7 @@ type mediaCachedMsg struct {
 	err  error
 }
 
-// cacheMediaCommand downloads an image/video into ~/.yhchat-tui/cache.
+// cacheMediaCommand downloads an image/video into ~/.neoyhchat/cache.
 func cacheMediaCommand(msg api.Message) tea.Cmd {
 	url := ""
 	video := false

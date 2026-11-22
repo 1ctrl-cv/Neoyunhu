@@ -10,7 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"yhchat-tui/internal/api"
+	"neoyhchat/internal/api"
 )
 
 // contactsFocus identifies the focused pane of the contacts page.
@@ -715,7 +715,7 @@ func (m contactsModel) View() string {
 	body := joinColumns(sidebar, list, detail)
 
 	return screenChromeTop(width, height,
-		titleAccentStyle.Render("▌ 云湖 TUI"),
+		titleAccentStyle.Render("▌ Neoyhchat"),
 		subtitleStyle.Render("通讯录"),
 		body,
 		m.viewHints(),
