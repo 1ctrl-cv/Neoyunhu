@@ -66,6 +66,7 @@ vendor/                      依赖（提交进仓库，离线构建）
 - UI 统一使用全终端布局：`internal/tui/layout.go` 的 `screenChrome*`（顶部标题栏 + 分隔线 + 内容 + 底部快捷键提示栏）。
   所有行宽高必须铺满终端；新增界面需在 `TestViewFitsTerminal` 的尺寸集合下通过。
 - 样式集中在 `internal/tui/styles.go`，不要在 View 里重复内联颜色。
+- 单行文本进入终端前必须考虑宽度一致性：emoji 修饰序列（肤色/ZWJ/变体选择符）、Unicode 行分隔符、Tab 会导致终端实际宽度大于 lipgloss 计算宽度，使全屏帧多出一行并打乱渲染；统一用 sanitizeDisplayText / padLine / truncate 归一化。
 - **Bubble Tea textinput 的 placeholder 必须是 ASCII**：CJK placeholder 会触发 upstream 渲染 NUL 字节的 bug。
 - Windows 控制台输入的非 BMP 字符（如 emoji）会以两条 UTF-16 代理对 KeyMsg 到达，由 App.normalizeKey 合并后再路由；新增输入入口必须走 App.Update 的 KeyMsg 归一化，不能直接处理原始按键。
 - 页面统一通过 `internal/tui/shell.go` 的 `renderSidebar` 渲染侧边栏，通过 `switchSectionMsg` 切换页面；新增页面需同时更新 App 的 screen/路由/View 与 `TestViewFitsTerminal`。
@@ -104,6 +105,7 @@ vendor/                      依赖（提交进仓库，离线构建）
 - 上游 API 文档：`../yhchatAPI/src/api/v1/*.md`、`../yhchatAPI/src/full.proto`、`../yhchatAPI/src/api/wss/`
 - 本项目 API 实测记录：[`docs/API_NOTES.md`](docs/API_NOTES.md)
 - 登录里程碑独立验收报告：[`docs/VERIFICATION.md`](docs/VERIFICATION.md)
+
 
 
 
