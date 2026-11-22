@@ -1,6 +1,6 @@
-# Neoyhchat
+# Neoyunhu
 
-Neoyhchat（代码标识 `neoyhchat`）是一个用 Go + [Bubble Tea](https://github.com/charmbracelet/bubbletea) 编写的云湖（Yunhu）社交平台命令行客户端，支持 **Windows**、**macOS** 与 **Linux**。
+Neoyunhu（代码标识 `neoyunhu`）是一个用 Go + [Bubble Tea](https://github.com/charmbracelet/bubbletea) 编写的云湖（Yunhu）社交平台命令行客户端，支持 **Windows**、**macOS** 与 **Linux**。
 当前版本已实现**登录**、**主窗口（会话列表 + 消息历史 + 发送文本 + WebSocket 实时消息）**、**通讯录**、**社区（发文章/编辑/删除、点赞/收藏/评论/楼中楼）**与**个人页面**。
 
 > 本项目是非官方客户端，API 依据公开文档仓库 [`yhchatAPI`](../yhchatAPI) 实现，仅供学习交流。
@@ -28,7 +28,7 @@ Neoyhchat（代码标识 `neoyhchat`）是一个用 Go + [Bubble Tea](https://gi
   - 已实现：修改昵称、修改头像（URL 或本地图片上传）、查看并修改个人资料（简介/性别/所在地/地区码）、添加好友（居中对话框：好友/群聊/机器人类型切换 + ID + 验证消息）、设置、关于（作者/项目地址）、退出登录；创建群聊/机器人等暂为占位页
 - **退出登录**：调用 `POST /v1/user/logout` 并清除本地 token
 - **多账号**：「切换账号」页面可保存多个账号并一键切换（当前账号 token 持久化，登录新账号自动加入列表）
-- **日志与缓存**：日志写入 `~/.neoyhchat/log/`（自动轮转），图片/视频等媒体按需缓存到 `~/.neoyhchat/cache/`（启动时自动清理，上限 512 MiB）
+- **日志与缓存**：日志写入 `~/.neoyunhu/log/`（自动轮转），图片/视频等媒体按需缓存到 `~/.neoyunhu/cache/`（启动时自动清理，上限 512 MiB）
 - **跨平台**：纯 Go、无 CGO；Windows（386/amd64/arm64）、macOS（amd64/arm64）、Linux（amd64/arm64/386/armv6/armv7/loong64/riscv64）
 - **鼠标操作**：点击左侧栏切换页面、点击会话 / 联系人 / 分区 / 文章 / 菜单项、点击按钮（进入聊天 / 发送申请 / 取消）、滚轮选择列表与消息；登录页的登录方式标签支持鼠标点击
 - **全终端界面**：顶部标题栏 + 内容区 + **最底部快捷键提示栏**，不使用浮动卡片；小终端自动收紧间距（建议 ≥24 行）
@@ -106,22 +106,22 @@ pwsh -File scripts\build.ps1
 
 ```
 dist/
-├── neoyhchat-windows-386.exe / -amd64.exe / -arm64.exe
-├── neoyhchat-darwin-amd64 / -arm64
-└── neoyhchat-linux-386 / -amd64 / -armv6 / -armv7 / -arm64 / -loong64 / -riscv64
+├── neoyunhu-windows-386.exe / -amd64.exe / -arm64.exe
+├── neoyunhu-darwin-amd64 / -arm64
+└── neoyunhu-linux-386 / -amd64 / -armv6 / -armv7 / -arm64 / -loong64 / -riscv64
 ```
 
 ### 单平台构建
 
 ```bash
-go build -o neoyhchat .
-neoyhchat -version      # 单独构建显示 0.1.0-dev，全量构建会注入实际版本信息
+go build -o neoyunhu .
+neoyunhu -version      # 单独构建显示 0.1.0-dev，全量构建会注入实际版本信息
 ```
 
 ## 运行
 
 ```bash
-./neoyhchat            # Windows: neoyhchat.exe
+./neoyunhu            # Windows: neoyunhu.exe
 ```
 
 首次启动进入登录页：
@@ -153,9 +153,9 @@ neoyhchat -version      # 单独构建显示 0.1.0-dev，全量构建会注入�
 ### 命令行参数
 
 ```
-neoyhchat [-config FILE] [-server URL] [-debug] [-version]
+neoyunhu [-config FILE] [-server URL] [-debug] [-version]
 
-  -config FILE   指定配置文件路径（默认 ~/.neoyhchat/config.json）
+  -config FILE   指定配置文件路径（默认 ~/.neoyunhu/config.json）
   -server URL    指定 API 服务器地址（默认 https://chat-go.jwzhd.com，调试用）
   -debug         记录 HTTP/WebSocket 调试日志到日志文件
   -version       打印版本号
@@ -167,12 +167,12 @@ neoyhchat [-config FILE] [-server URL] [-debug] [-version]
 
 | 平台 | 位置 |
 | --- | --- |
-| Windows | `%USERPROFILE%\.neoyhchat\config.json`（如 `C:\Users\Admin\.neoyhchat\config.json`） |
-| Linux / macOS | `~/.neoyhchat/config.json` |
+| Windows | `%USERPROFILE%\.neoyunhu\config.json`（如 `C:\Users\Admin\.neoyunhu\config.json`） |
+| Linux / macOS | `~/.neoyunhu/config.json` |
 
-- 旧版本位置（`~/.yhchat-tui/config.json`、`%AppData%\yhchat-tui\config.json` / `$XDG_CONFIG_HOME/yhchat-tui/config.json`）中的配置会在首次启动时自动迁移到新位置，迁移成功后删除旧文件。
+- 旧版本位置（`~/.neoyhchat/config.json`、`~/.yhchat-tui/config.json`、`%AppData%\neoyhchat\config.json`、`%AppData%\yhchat-tui\config.json` 等）中的配置会在首次启动时自动迁移到新位置，迁移成功后删除旧文件。
 - Unix 下权限为 `0600`；Windows 的权限位不生效，默认位置依赖 `%USERPROFILE%` 的目录 ACL，自定义 `-config` 路径不保证同等保护
-- `NEOYHCHAT_API_BASE` 环境变量可作为 -server 的替代（命令行参数优先）；旧变量 `YHCHAT_API_BASE` 仍兼容
+- `NEOYUNHU_API_BASE` 环境变量可作为 -server 的替代（命令行参数优先）；旧变量 `NEOYHCHAT_API_BASE`、`YHCHAT_API_BASE` 仍兼容
 - 保存登录 token、设备 ID（`deviceId`，登录设备标识）、上次登录方式与邮箱；**不保存手机号，登录页也不回填手机号**
 - token 不会出现在界面或日志中；如需退出登录请使用「我的」页面的 `l`，或删除该文件
 
@@ -202,7 +202,7 @@ go vet ./...
 main.go                    命令行入口（参数解析、tea 程序启动）
 internal/api/              云湖 HTTP API 客户端（登录 / 会话 / 消息 / 通讯录 / 社区 / 个人资料）
                            + 手写 RFC6455 WebSocket 客户端（实时消息、心跳、重连）
-internal/config/           token / 设备 ID 持久化（~/.neoyhchat/config.json）
+internal/config/           token / 设备 ID 持久化（~/.neoyunhu/config.json）
 internal/tui/              登录页、聊天、通讯录、社区、我的、侧边栏 shell、样式与快照测试
 internal/captchaimg/       图形验证码 → 终端 ANSI 半块字符渲染
 internal/captchaimg/testdata/captcha.png   真实验证码测试图
