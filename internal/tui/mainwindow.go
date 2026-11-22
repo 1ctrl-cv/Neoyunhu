@@ -80,27 +80,31 @@ type mainWindowModel struct {
 	msgVersion  int
 
 	// Message operations (selection, quote, overlays, drafts).
-	overlay        chatOverlay
-	overlayInput   textinput.Model
-	overlayIndex   int
-	overlayLoading bool
-	overlayErr     string
-	selectedMsg    int
-	msgScrollChat  string
-	msgScrollMsg   int
-	quoteMsg       *api.Message
-	forwardTargets []api.Conversation
-	searchResults  []api.SearchResult
-	groupInfo      *api.GroupInfo
-	groupMembers   []api.GroupMember
-	groupTotal     int
-	groupPage      int
-	userProfile    *api.UserProfile
-	drafts         map[string]string
-	draftChatID    string
-	lastDraftChat  string
-	lastDraftSent  string
-	draftSeq       uint64
+	overlay             chatOverlay
+	overlayInput        textinput.Model
+	overlayIndex        int
+	overlayLoading      bool
+	overlayErr          string
+	selectedMsg         int
+	msgScrollChat       string
+	msgScrollMsg        int
+	quoteMsg            *api.Message
+	forwardTargets      []api.Conversation
+	searchResults       []api.SearchResult
+	groupInfo           *api.GroupInfo
+	groupMembers        []api.GroupMember
+	groupTotal          int
+	groupPage           int
+	userProfile         *api.UserProfile
+	drafts              map[string]string
+	draftChatID         string
+	lastDraftChat       string
+	lastDraftSent       string
+	draftSeq            uint64
+	lastDraftSentAt     time.Time
+	lastInputAt         time.Time
+	lastAppliedDraft    string
+	lastAppliedDraftSet bool
 
 	ws              *api.WSClient
 	wsConnected     bool
@@ -737,7 +741,11 @@ func (m mainWindowModel) handleInputKey(key string, msg tea.KeyMsg) (mainWindowM
 		return m, m.applyFocus()
 	}
 	var cmd tea.Cmd
+	before := m.input.Value()
 	m.input, cmd = m.input.Update(msg)
+	if m.input.Value() != before {
+		m.lastInputAt = timeNow()
+	}
 	if draftCmd := m.maybeSyncDraft(); draftCmd != nil {
 		cmd = tea.Batch(cmd, draftCmd)
 	}
@@ -920,6 +928,7 @@ func (m *mainWindowModel) clearDraftCmd(chatID string) tea.Cmd {
 	delete(m.drafts, chatID)
 	m.lastDraftChat = chatID
 	m.lastDraftSent = ""
+	m.lastDraftSentAt = timeNow()
 	if m.ws == nil {
 		return nil
 	}
@@ -1176,14 +1185,41 @@ func (m mainWindowModel) handleWSEvent(event api.WSEvent) (mainWindowModel, tea.
 	return m, nil
 }
 
-// applyRemoteDraft merges a draft pushed from another device.
+// applyRemoteDraft merges a draft pushed from another device. The official
+// client applies the incoming draft to the open composer (the server treats
+// drafts as overwrite, not merge) unless the user typed within the last
+// moment; drafts for other conversations are kept for later.
 func (m *mainWindowModel) applyRemoteDraft(draft *api.DraftInput) {
 	if draft == nil || draft.ChatID == "" {
 		return
 	}
-	if draft.ChatID == m.draftChatID && strings.TrimSpace(m.input.Value()) == "" {
-		m.input.SetValue(draft.Input)
-		m.okText = "已同步草稿"
+	// The server may broadcast our own inputInfo back to us (or an older
+	// keystroke after a newer one). Like the official client, ignore draft
+	// pushes for one second after we sent one, otherwise the cursor jumps while
+	// typing.
+	if !m.lastDraftSentAt.IsZero() && timeNow().Sub(m.lastDraftSentAt) < time.Second {
+		return
+	}
+	if draft.ChatID == m.draftChatID {
+		// Same duplicate push as the one already applied: ignore it.
+		if m.lastAppliedDraftSet && draft.Input == m.lastAppliedDraft {
+			return
+		}
+		// Don't overwrite text the user is actively typing; keep it for the
+		// next conversation switch instead.
+		if !m.lastInputAt.IsZero() && timeNow().Sub(m.lastInputAt) < 100*time.Millisecond {
+			if m.drafts == nil {
+				m.drafts = map[string]string{}
+			}
+			m.drafts[draft.ChatID] = draft.Input
+			return
+		}
+		if m.input.Value() != draft.Input {
+			m.input.SetValue(draft.Input)
+			m.lastInputAt = timeNow()
+			m.lastAppliedDraft = draft.Input
+			m.lastAppliedDraftSet = true
+		}
 		return
 	}
 	if m.drafts == nil {
@@ -1434,6 +1470,9 @@ func (m *mainWindowModel) draftFlushCmd() tea.Cmd {
 	ws := m.ws
 	chatID := m.draftChatID
 	input := m.input.Value()
+	m.lastDraftChat = chatID
+	m.lastDraftSent = input
+	m.lastDraftSentAt = timeNow()
 	return func() tea.Msg {
 		_ = ws.SendInputInfoSeq(chatID, input, "", seq)
 		return nil
@@ -1461,6 +1500,7 @@ func (m *mainWindowModel) maybeSyncDraft() tea.Cmd {
 	}
 	m.lastDraftChat = m.draftChatID
 	m.lastDraftSent = input
+	m.lastDraftSentAt = timeNow()
 	seq := m.nextDraftSeq()
 	ws := m.ws
 	chatID := m.draftChatID
@@ -1502,6 +1542,10 @@ func (m *mainWindowModel) saveConversationDraft() {
 // restoreConversationDraft loads the stored draft for the newly selected chat.
 func (m *mainWindowModel) restoreConversationDraft(chatID string) {
 	m.draftChatID = chatID
+	m.lastInputAt = timeNow()
+	m.lastDraftSentAt = time.Time{}
+	m.lastAppliedDraft = ""
+	m.lastAppliedDraftSet = false
 	if m.drafts == nil {
 		m.drafts = map[string]string{}
 	}
