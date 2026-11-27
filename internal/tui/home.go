@@ -53,7 +53,7 @@ type profileMenuItem struct {
 // profileMenuItems mirrors the official client's "我的" page (at least the
 // entries that can be implemented in the terminal).
 var profileMenuItems = []profileMenuItem{
-	{Label: "修改头像", Detail: detailFormAvatar, Hint: "输入新的头像图片 URL"},
+	{Label: "修改头像", Detail: detailFormAvatar, Hint: "本地图片上传或图片 URL"},
 	{Label: "修改昵称", Detail: detailFormNickname, Hint: "输入新的昵称"},
 	{Label: "个人资料", Detail: detailUserData, Hint: "查看个人资料"},
 	{Label: "添加好友/群/机器人", Detail: detailFormAddFriend, Hint: "按 ID 发送添加申请"},
@@ -76,9 +76,10 @@ type profileUserDataMsg struct {
 
 // profileActionDoneMsg reports the result of an edit/apply action.
 type profileActionDoneMsg struct {
-	kind    profileDetailKind
-	err     error
-	success string
+	kind      profileDetailKind
+	err       error
+	success   string
+	avatarURL string
 }
 
 // homeModel is the "我的" page: profile card + menu + detail pane.
@@ -203,22 +204,33 @@ func editNicknameCmd(client *api.Client, token, name string) tea.Cmd {
 	}
 }
 
-// editAvatarCmd changes the avatar URL.
+// editAvatarCmd sets the avatar to an existing remote image URL.
 func editAvatarCmd(client *api.Client, token, avatarURL string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
 		defer cancel()
-		return profileActionDoneMsg{kind: detailFormAvatar, err: client.EditAvatar(ctx, token, avatarURL), success: "头像已更新"}
+		return profileActionDoneMsg{
+			kind:      detailFormAvatar,
+			err:       client.EditAvatar(ctx, token, avatarURL),
+			success:   "头像已更新",
+			avatarURL: avatarURL,
+		}
 	}
 }
 
-// uploadAvatarCmd uploads a local image and sets it as the avatar.
+// uploadAvatarCmd uploads a local image to the official image server and sets
+// the returned URL as the avatar.
 func uploadAvatarCmd(client *api.Client, token, localPath string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 120*requestTimeout)
 		defer cancel()
-		_, err := client.UploadAndEditAvatar(ctx, token, localPath)
-		return profileActionDoneMsg{kind: detailFormAvatar, err: err, success: "头像已更新"}
+		avatarURL, err := client.UploadAndEditAvatar(ctx, token, localPath)
+		return profileActionDoneMsg{
+			kind:      detailFormAvatar,
+			err:       err,
+			success:   "头像已更新",
+			avatarURL: avatarURL,
+		}
 	}
 }
 
@@ -314,6 +326,9 @@ func (m homeModel) Update(msg tea.Msg) (homeModel, tea.Cmd) {
 		}
 		m.errText = ""
 		m.okText = msg.success
+		if msg.kind == detailFormAvatar && msg.avatarURL != "" && m.user != nil && m.user.Data != nil {
+			m.user.Data.AvatarURL = msg.avatarURL
+		}
 		if msg.kind == detailFormUserData {
 			// Stay on the profile page and reload the saved values.
 			m.detail = detailUserData
@@ -644,7 +659,12 @@ func (m homeModel) openDetail() (homeModel, tea.Cmd) {
 		m.initFields([]fieldSpec{{Placeholder: "new nickname", Value: m.nickname()}})
 		return m, m.applyFieldFocus()
 	case detailFormAvatar:
-		m.initFields([]fieldSpec{{Placeholder: "https://.../avatar.png"}})
+		// Local path and remote URL are separate fields so both options are
+		// obvious; only one may be filled per submission.
+		m.initFields([]fieldSpec{
+			{Placeholder: "C:\\Pictures\\avatar.png"},
+			{Placeholder: "https://example.com/avatar.png"},
+		})
 		return m, m.applyFieldFocus()
 	case detailAccounts:
 		m.accountIndex = 0
@@ -790,24 +810,32 @@ func (m homeModel) submitForm() (homeModel, tea.Cmd) {
 		}
 		return m, tea.Batch(m.spinner.Tick, editNicknameCmd(m.client, m.token, name))
 	case detailFormAvatar:
-		avatar := strings.TrimSpace(m.fields[0].Value())
-		if avatar == "" {
-			m.errText = "头像 URL 或图片路径不能为空"
+		m.errText = ""
+		localPath := normalizePathInput(m.fields[0].Value())
+		avatarURL := strings.Trim(strings.TrimSpace(m.fields[1].Value()), "\"'")
+		if localPath == "" && avatarURL == "" {
+			m.errText = "请填写本地图片路径或图片 URL"
+			return m, nil
+		}
+		if localPath != "" && avatarURL != "" {
+			m.errText = "本地图片路径和图片 URL 只能填写一个"
 			return m, nil
 		}
 		m.loading = true
-		if strings.HasPrefix(avatar, "http://") || strings.HasPrefix(avatar, "https://") {
-			if m.user != nil && m.user.Data != nil {
-				m.user.Data.AvatarURL = avatar
+		if avatarURL != "" {
+			if !strings.HasPrefix(avatarURL, "http://") && !strings.HasPrefix(avatarURL, "https://") {
+				m.loading = false
+				m.errText = "图片 URL 必须以 http:// 或 https:// 开头"
+				return m, nil
 			}
-			return m, tea.Batch(m.spinner.Tick, editAvatarCmd(m.client, m.token, avatar))
+			return m, tea.Batch(m.spinner.Tick, editAvatarCmd(m.client, m.token, avatarURL))
 		}
-		if info, err := os.Stat(avatar); err == nil && !info.IsDir() {
-			return m, tea.Batch(m.spinner.Tick, uploadAvatarCmd(m.client, m.token, avatar))
+		if info, err := os.Stat(localPath); err != nil || info.IsDir() {
+			m.loading = false
+			m.errText = "本地图片不存在或不是文件: " + localPath
+			return m, nil
 		}
-		m.loading = false
-		m.errText = "请输入 http(s) 图片 URL 或存在的本地图片路径"
-		return m, nil
+		return m, tea.Batch(m.spinner.Tick, uploadAvatarCmd(m.client, m.token, localPath))
 	case detailFormAddFriend:
 		chatID := strings.TrimSpace(m.fields[0].Value())
 		verifyMessage := strings.TrimSpace(m.fields[1].Value())
@@ -1595,7 +1623,7 @@ func (m homeModel) formHint() string {
 	case detailFormNickname:
 		return "输入新的昵称后按 Enter 提交"
 	case detailFormAvatar:
-		return "输入头像图片 URL 或本地图片路径（如 C:\\\\Pictures\\\\a.png）"
+		return "本地图片会先上传到官方图片服务器；也可以直接填写图片 URL"
 	case detailFormAddFriend:
 		return "输入用户、群或机器人的 ID"
 	}
@@ -1608,7 +1636,10 @@ func (m homeModel) formFieldLabel(index int) string {
 	case detailFormNickname:
 		return "昵称"
 	case detailFormAvatar:
-		return "头像 URL / 路径"
+		if index == 0 {
+			return "本地图片路径"
+		}
+		return "图片 URL"
 	case detailFormAddFriend:
 		if index == 0 {
 			return "ID"
