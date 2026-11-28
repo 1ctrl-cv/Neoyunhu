@@ -1,3 +1,5 @@
+[![CI, Release & Notify](https://github.com/1ctrl-cv/Neoyunhu/actions/workflows/ci-notify.yml/badge.svg)](https://github.com/1ctrl-cv/Neoyunhu/actions/workflows/ci-notify.yml)
+
 # Neoyunhu
 
 Neoyunhu（代码标识 `neoyunhu`）是一个用 Go + [Bubble Tea](https://github.com/charmbracelet/bubbletea) 编写的云湖（Yunhu）社交平台命令行客户端，支持 **Windows**、**macOS** 与 **Linux**。
