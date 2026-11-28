@@ -7,8 +7,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/erikgeiser/coninput"
 	localereader "github.com/mattn/go-localereader"
 	"github.com/muesli/cancelreader"
@@ -58,9 +60,18 @@ func readConInputs(ctx context.Context, msgsch chan<- Msg, con *conInputReader) 
 			case coninput.WindowBufferSizeEventRecord:
 				if e != ws {
 					ws = e
+					width, height := int(e.Size.X), int(e.Size.Y)
+					// WINDOW_BUFFER_SIZE_EVENT reports the console screen
+					// buffer size. In the legacy Windows Console Host that
+					// buffer includes scrollback (often 9001 rows), so using it
+					// makes the renderer paint a giant frame and breaks the
+					// display. Query the visible window rectangle instead.
+					if w, h, err := term.GetSize(os.Stdout.Fd()); err == nil && w > 0 && h > 0 {
+						width, height = w, h
+					}
 					msgs = append(msgs, WindowSizeMsg{
-						Width:  int(e.Size.X),
-						Height: int(e.Size.Y),
+						Width:  width,
+						Height: height,
 					})
 				}
 			case coninput.MouseEventRecord:
