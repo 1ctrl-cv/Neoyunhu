@@ -93,7 +93,7 @@ vendor/                      依赖（提交进仓库，离线构建）
 
 ## 测试约定
 
-- 全部离线：使用 `internal/tui/helpers_test.go` 的 httptest mock server 与 `internal/api` 中的本地假 WebSocket 服务器；**禁止在测试中访问真实服务**。修改 `internal/cache` 时同步补下载串行化、URL 校验与容量清理测试。
+- 全部离线：使用 `internal/tui/helpers_test.go` 的 httptest mock server 与 `internal/api` 中的本地假 WebSocket 服务器；**禁止在测试中访问真实服务**。修改 `internal/cache` 时同步补下载串行化、URL 校验与容量清理测试。`internal/cache` 的后台清理（`PruneAsync`）必须在测试结束前等待完成（`useTempCache` 的 cleanup 已调用 `waitForAsyncPruneForTest()`）：它读取缓存目录，不能和测试恢复目录 override 并发，否则 `-race` 会报数据竞争。
 - 真实账号 token / 密码 / 短信码绝对不能出现在测试、日志、提交里；测试使用假 token（如 `test-token-1`）。
 - 界面变更必须同步 `internal/tui/testdata/snapshots/*.txt`（纯文本快照，`TestViewSnapshots` 逐字节比较；快照文件缺失会直接失败，需用 `UPDATE_SNAPSHOTS=1` 显式重建）。
 - 提交前必须全绿：`gofmt -l main.go internal tools` 为空、`go vet ./...`、`go test ./... -count=1`。

@@ -17,7 +17,13 @@ func useTempCache(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	dirOverride = dir
-	t.Cleanup(func() { dirOverride = "" })
+	t.Cleanup(func() {
+		// Background prunes scheduled by the test must finish before the
+		// override is restored, otherwise they would observe a different
+		// directory (and race with this write under -race).
+		waitForAsyncPruneForTest()
+		dirOverride = ""
+	})
 	return dir
 }
 
@@ -167,6 +173,45 @@ func TestPruneRemovesOldFilesAndParts(t *testing.T) {
 	}
 	if _, err := os.Stat(newPart); err != nil {
 		t.Fatalf("recent .part file was removed: %v", err)
+	}
+}
+
+// TestPruneAsyncSnapshotsDirectory ensures a background prune keeps using the
+// cache directory that was active when it was scheduled. The race detector
+// reported a race between Prune's Dir() read in the background goroutine and
+// the t.Cleanup restore of the override; reading the override inside the
+// goroutine could also make a test prune the real user cache.
+func TestPruneAsyncSnapshotsDirectory(t *testing.T) {
+	scheduled := t.TempDir()
+	other := t.TempDir()
+	dirOverride = scheduled
+	defer func() {
+		waitForAsyncPruneForTest()
+		dirOverride = ""
+	}()
+
+	scheduledFile := filepath.Join(scheduled, "scheduled.bin")
+	otherFile := filepath.Join(other, "other.bin")
+	if err := os.WriteFile(scheduledFile, make([]byte, 64), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(otherFile, make([]byte, 64), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Holding pruneMu keeps the background prune from resolving the directory
+	// until after the override has been switched.
+	pruneMu.Lock()
+	PruneAsync(1)
+	dirOverride = other
+	pruneMu.Unlock()
+	waitForAsyncPruneForTest()
+
+	if _, err := os.Stat(scheduledFile); !os.IsNotExist(err) {
+		t.Fatalf("PruneAsync did not prune its scheduled directory: %v", err)
+	}
+	if _, err := os.Stat(otherFile); err != nil {
+		t.Fatalf("PruneAsync touched a directory it was not scheduled for: %v", err)
 	}
 }
 
