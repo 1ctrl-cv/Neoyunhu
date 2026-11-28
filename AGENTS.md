@@ -42,7 +42,7 @@ $env:UPDATE_SNAPSHOTS="1"; go test ./internal/tui -run TestViewSnapshots -count=
 ## CI（GitHub Actions）
 
 - 工作流 [`.github/workflows/ci-notify.yml`](.github/workflows/ci-notify.yml)；云湖机器人通知脚本 [`.github/workflows/ci-notify.sh`](.github/workflows/ci-notify.sh)。
-- 触发：push 到 `main` / `master`、`v*.*.*` tag、PR、手动 `workflow_dispatch`。tag 构建会创建 Release（12 个常规产物 + 3 个 Win7 兼容产物 + `SHA256SUMS`）并推送成功/失败通知；分支 / PR 只跑检查与构建。
+- 触发：push 到 `main` / `master`、`v*.*.*` tag、PR、手动 `workflow_dispatch`。每次 push（分支）构建成功/失败都会通过云湖机器人推送 **Snapshot** 通知（包含最近提交与构建产物链接）；tag 构建会创建 Release（12 个常规产物 + 3 个 Win7 兼容产物 + `SHA256SUMS`）并推送 **Release** 成功/失败通知；PR 只跑检查与构建、不发通知。
 - Release 需要仓库 Secrets：`YHCHAT_BOT_TOKEN`、`YHCHAT_RECV_ID`、`YHCHAT_RECV_TYPE`（`user` 或 `group`）；未配置时通知步骤跳过，不影响发布。
 - `run:` 步骤统一 `shell: bash`：GitHub 默认 shell 是 `bash -e`（不带 `pipefail`），`cmd | tee log` 会把失败退出码吞成 0。新增带管道的步骤不要依赖默认 shell。
 - Win7 兼容产物由 [go-legacy-win7](https://github.com/thongtech/go-legacy-win7) 构建，工具链版本与 SHA-256 固定在工作流里；升级 Go 时同步改这两处，不要去掉 `GOTOOLCHAIN=local` 与校验。

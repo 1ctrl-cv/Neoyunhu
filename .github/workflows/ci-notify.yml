@@ -61,7 +61,7 @@ jobs:
         run: |
           out=$(gofmt -l . | grep -v -E '^(vendor|\.git)/' || true)
           if [ -n "$out" ]; then
-            printf '❌ 以下文件未通过 gofmt：\n%s\n' "$out" | tee build_error.log
+            printf '以下文件未通过 gofmt：\n%s\n' "$out" | tee build_error.log
             exit 1
           fi
 
@@ -151,9 +151,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # ===== 仅 tag 失败：云湖通知 =====
+      # ===== 每次分支 push 成功：云湖 Snapshot 通知 =====
+      # tag 的成功通知在 release job 里发送（Release 构建完成）。
+      - name: Notify YHChat snapshot
+        if: github.event_name == 'push' && github.ref_type == 'branch' && success()
+        env:
+          YHChat_BOT_TOKEN: ${{ secrets.YHCHAT_BOT_TOKEN }}
+          YHChat_RECV_ID: ${{ secrets.YHCHAT_RECV_ID }}
+          YHChat_RECV_TYPE: ${{ secrets.YHCHAT_RECV_TYPE }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: bash .github/workflows/ci-notify.sh success "$GITHUB_SHA" "$REF_NAME" "$REF_TYPE"
+
+      # ===== 每次 push 失败（含 tag）：云湖通知 =====
       - name: Notify YHChat failure
-        if: github.ref_type == 'tag' && failure()
+        if: github.event_name == 'push' && failure()
         env:
           YHChat_BOT_TOKEN: ${{ secrets.YHCHAT_BOT_TOKEN }}
           YHChat_RECV_ID: ${{ secrets.YHCHAT_RECV_ID }}
