@@ -1302,7 +1302,7 @@ func (m homeModel) handleUserDataMouse(dx, dy, bodyH, width int) (homeModel, tea
 		widths := make([]int, 0, 3)
 		total := 0
 		for _, label := range []string{"男", "女", "其他"} {
-			w := lipgloss.Width(tabInactiveCompactStyle.Render(label))
+			w := displayWidth(tabInactiveCompactStyle.Render(label))
 			widths = append(widths, w)
 			total += w
 		}
@@ -1336,8 +1336,8 @@ func (m homeModel) handleUserDataMouse(dx, dy, bodyH, width int) (homeModel, tea
 		m.focus = profileDetail
 		return m, m.applyFieldFocus()
 	case 8: // buttons
-		cancelW := lipgloss.Width(dialogCancelStyle.Render("取消"))
-		saveW := lipgloss.Width(dialogPrimaryStyle.Render("保存"))
+		cancelW := displayWidth(dialogCancelStyle.Render("取消"))
+		saveW := displayWidth(dialogPrimaryStyle.Render("保存"))
 		total := cancelW + 2 + saveW
 		pos := interiorStart + (interior-total)/2
 		if dx >= pos && dx < pos+cancelW {
@@ -1364,7 +1364,7 @@ func (m homeModel) handleAddFriendMouse(dx, dy, bodyH, width int) (homeModel, te
 		widths := make([]int, 0, 3)
 		total := 0
 		for _, label := range []string{"好友", "群聊", "机器人"} {
-			w := lipgloss.Width(tabInactiveCompactStyle.Render(label))
+			w := displayWidth(tabInactiveCompactStyle.Render(label))
 			widths = append(widths, w)
 			total += w
 		}
@@ -1393,8 +1393,8 @@ func (m homeModel) handleAddFriendMouse(dx, dy, bodyH, width int) (homeModel, te
 		m.focus = profileDetail
 		return m, m.applyFieldFocus()
 	case 11: // buttons
-		cancelW := lipgloss.Width(dialogCancelStyle.Render("取消"))
-		primaryW := lipgloss.Width(dialogPrimaryStyle.Render("发送申请"))
+		cancelW := displayWidth(dialogCancelStyle.Render("取消"))
+		primaryW := displayWidth(dialogPrimaryStyle.Render("发送申请"))
 		total := cancelW + 2 + primaryW
 		pos := interiorStart + (interior-total)/2
 		if dx >= pos && dx < pos+cancelW {

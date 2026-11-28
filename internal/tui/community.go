@@ -1629,7 +1629,7 @@ func (m communityModel) commentInputLine(width int) string {
 		prompt = "回复 " + truncate(m.commentTarget, 12) + ": "
 	}
 	input := m.commentInput
-	input.Width = maxInt(8, width-lipgloss.Width(prompt)-2)
+	input.Width = maxInt(8, width-displayWidth(prompt)-2)
 	return hintStyle.Render(prompt) + input.View()
 }
 
@@ -1727,7 +1727,7 @@ func (m communityModel) tabAt(relX, width int) int {
 	widths := make([]int, 0, len(communityTabList))
 	total := 0
 	for _, tab := range communityTabList {
-		w := lipgloss.Width(tabInactiveCompactStyle.Render(tab.Label))
+		w := displayWidth(tabInactiveCompactStyle.Render(tab.Label))
 		widths = append(widths, w)
 		total += w
 	}

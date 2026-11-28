@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // Palette uses adaptive colors so the UI is readable on both dark and light
@@ -181,24 +180,14 @@ func separator(width int) string {
 
 // padLine pads s with spaces on the right to width terminal cells. Lines wider
 // than width are truncated (ANSI-aware) so multi-column layouts never overflow.
+// Widths are measured with displayWidth so terminals that draw East Asian
+// ambiguous characters two cells wide (Windows Console Host with a CJK font)
+// still get frames that cannot wrap.
 func padLine(s string, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	s = sanitizeDisplayText(s)
-	w := lipgloss.Width(s)
-	if w > width {
-		s = ansi.Truncate(s, width, "…")
-		w = lipgloss.Width(s)
-		if w > width {
-			s = ansi.Truncate(s, width, "")
-			w = lipgloss.Width(s)
-		}
-	}
-	if w >= width {
-		return s
-	}
-	return s + strings.Repeat(" ", width-w)
+	return padDisplay(sanitizeDisplayText(s), width)
 }
 
 // truncate cuts s to at most width terminal cells, appending "…" when cut.
@@ -207,20 +196,14 @@ func truncate(s string, width int) string {
 		return ""
 	}
 	s = sanitizeDisplayText(s)
-	if lipgloss.Width(s) <= width {
+	if displayWidth(s) <= width {
 		return s
 	}
-	var b strings.Builder
-	used := 0
-	for _, r := range s {
-		w := lipgloss.Width(string(r))
-		if used+w > width-1 {
-			break
-		}
-		b.WriteRune(r)
-		used += w
+	tail := "…"
+	if displayWidth(tail) > width {
+		tail = ""
 	}
-	return b.String() + "…"
+	return truncateDisplay(s, width, tail)
 }
 
 // maskPhone hides the middle digits of a phone number: 138****0000.

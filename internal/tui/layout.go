@@ -2,8 +2,6 @@ package tui
 
 import (
 	"strings"
-
-	"github.com/charmbracelet/lipgloss"
 )
 
 // chromePadX is the horizontal padding of the full-screen frame.
@@ -73,7 +71,7 @@ func wrapText(s string, width int) []string {
 		var line strings.Builder
 		lineWidth := 0
 		for _, r := range paragraph {
-			w := lipgloss.Width(string(r))
+			w := displayWidthRune(r)
 			if lineWidth+w > width && line.Len() > 0 {
 				lines = append(lines, line.String())
 				line.Reset()
@@ -134,10 +132,10 @@ func screenChromeAligned(width, height int, headerLeft, headerRight string, body
 	// Header row.
 	left := truncate(headerLeft, inner)
 	right := truncate(headerRight, inner)
-	gap := inner - lipgloss.Width(left) - lipgloss.Width(right)
+	gap := inner - displayWidth(left) - displayWidth(right)
 	if gap < 1 {
 		right = ""
-		gap = maxInt(0, inner-lipgloss.Width(left))
+		gap = maxInt(0, inner-displayWidth(left))
 	}
 	lines = append(lines, strings.Repeat(" ", padX)+left+
 		strings.Repeat(" ", gap)+right+strings.Repeat(" ", padX))

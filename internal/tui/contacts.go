@@ -307,9 +307,9 @@ func (m contactsModel) handleMouse(msg tea.MouseMsg) (contactsModel, tea.Cmd) {
 	}
 	detailW := inner - detailStart
 	if row.kind == contactRowRequest && row.request != nil && y >= bodyH-1 && !m.processing && row.request.Result == 0 {
-		agreeW := lipgloss.Width(dialogPrimaryStyle.Render("[a] 通过"))
-		ignoreW := lipgloss.Width(dialogCancelStyle.Render("[i] 忽略"))
-		deleteW := lipgloss.Width(dialogCancelStyle.Render("[d] 删除"))
+		agreeW := displayWidth(dialogPrimaryStyle.Render("[a] 通过"))
+		ignoreW := displayWidth(dialogCancelStyle.Render("[i] 忽略"))
+		deleteW := displayWidth(dialogCancelStyle.Render("[d] 删除"))
 		total := agreeW + 1 + ignoreW + 1 + deleteW
 		pos := (detailW - total) / 2
 		rel := x - detailStart
