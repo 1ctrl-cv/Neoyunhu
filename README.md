@@ -238,6 +238,16 @@ vendor/                    依赖（离线构建）
 本项目为第三方非官方实现，与云湖官方无关。API 属于公开文档记录的接口，可能随时变更；
 请勿将本项目用于违反服务条款的用途，并妥善保管自己的账号凭据与 token。
 
+## 许可证
+
+Copyright (C) 2026 1ctrl-cv
+
+本项目以 GNU General Public License v3.0（GPLv3）发布，完整条款见 [LICENSE](LICENSE)。
+
+SPDX-License-Identifier: GPL-3.0-only
+
+项目使用的第三方 Go 模块见 [`go.mod`](go.mod)，其许可证文件随依赖保留在 `vendor/` 目录。
+
 
 
 
