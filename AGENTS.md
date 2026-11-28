@@ -15,7 +15,7 @@ API 依据公开文档仓库 [`../yhchatAPI`](../yhchatAPI) 实现；本仓库�
 
 ## 环境与常用命令
 
-- Go **1.24+**（开发环境 go1.27.4）；依赖已 vendored，**可离线构建**，不要依赖网络下载模块。
+- Go **1.24+**（开发环境与 CI 均为 go1.27.4）；依赖已 vendored，**可离线构建**，不要依赖网络下载模块。
 - Windows 沙箱会话先加载环境变量（Go 不一定在 PATH 中）：
 
 ```powershell
@@ -39,6 +39,15 @@ pwsh -File scripts\build.ps1          # Windows
 $env:UPDATE_SNAPSHOTS="1"; go test ./internal/tui -run TestViewSnapshots -count=1; Remove-Item Env:UPDATE_SNAPSHOTS
 ```
 
+## CI（GitHub Actions）
+
+- 工作流 [`.github/workflows/ci-notify.yml`](.github/workflows/ci-notify.yml)；云湖机器人通知脚本 [`.github/workflows/ci-notify.sh`](.github/workflows/ci-notify.sh)。
+- 触发：push 到 `main` / `master`、`v*.*.*` tag、PR、手动 `workflow_dispatch`。tag 构建会创建 Release（12 个常规产物 + 3 个 Win7 兼容产物 + `SHA256SUMS`）并推送成功/失败通知；分支 / PR 只跑检查与构建。
+- Release 需要仓库 Secrets：`YHCHAT_BOT_TOKEN`、`YHCHAT_RECV_ID`、`YHCHAT_RECV_TYPE`（`user` 或 `group`）；未配置时通知步骤跳过，不影响发布。
+- `run:` 步骤统一 `shell: bash`：GitHub 默认 shell 是 `bash -e`（不带 `pipefail`），`cmd | tee log` 会把失败退出码吞成 0。新增带管道的步骤不要依赖默认 shell。
+- Win7 兼容产物由 [go-legacy-win7](https://github.com/thongtech/go-legacy-win7) 构建，工具链版本与 SHA-256 固定在工作流里；升级 Go 时同步改这两处，不要去掉 `GOTOOLCHAIN=local` 与校验。
+- 本机 Windows 缺 gcc，无法跑 `-race`；竞态检查只在 CI 的 Linux runner 上执行。
+
 
 ## 目录结构
 
@@ -53,6 +62,8 @@ internal/tui/                所有界面：app 根模型、登录页、聊天�
                              社区、我的（home）、共享侧边栏（shell）、样式、快照测试
 internal/captchaimg/         图形验证码 → ANSI 半块字符渲染（含真实图片 fixture）
 tools/build/                 跨平台全量构建器（被 scripts/build.* 调用）
+.github/workflows/ci-notify.yml  GitHub Actions：CI + Release + 云湖机器人通知
+.github/workflows/ci-notify.sh   云湖通知脚本（由工作流以 bash 调用）
 docs/API_NOTES.md            实际调用的 API 实测记录（协议字段、实测响应）
 docs/VERIFICATION.md         独立验收报告（登录里程碑）
 vendor/                      依赖（提交进仓库，离线构建）
