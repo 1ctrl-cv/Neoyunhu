@@ -1,6 +1,10 @@
 package tui
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
 
 // sanitizeDisplayText normalizes text that goes into a single terminal line.
 //
@@ -14,7 +18,12 @@ import "strings"
 //   - emoji modifier sequences (skin tones, ZWJ joins, variation selectors):
 //     lipgloss measures the whole grapheme as width 2 while many terminals
 //     render each code point separately;
-//   - control characters (tabs expand to tab stops, CR/NUL corrupt the line).
+//   - control characters (tabs expand to tab stops, CR/NUL corrupt the line);
+//   - zero-width runes such as bidi controls (U+202A–U+202E, U+2066–U+2069),
+//     zero-width spaces and combining marks: lipgloss measures them as 0 cells
+//     but the Windows Console Host draws them as a full cell, so a line that
+//     is measured as exactly terminal-width still wraps and desyncs the frame.
+//     Chat data from the server does contain such runes in nicknames.
 //
 // ANSI escape sequences produced by our own styles are preserved so already
 // styled lines can be sanitized again by padLine/truncate.
@@ -39,11 +48,25 @@ func sanitizeDisplayText(s string) string {
 			// Drop emoji tag characters (subdivision flags).
 		case r < 0x20 || r == 0x7f:
 			b.WriteByte(' ')
+		case isZeroWidthRune(r):
+			// Drop runes the terminal may draw as a full cell even though
+			// lipgloss measures them as zero width.
 		default:
 			b.WriteRune(r)
 		}
 	}
 	return b.String()
+}
+
+// isZeroWidthRune reports whether lipgloss measures r as zero terminal cells.
+// Such runes cannot be padded reliably: Windows Console Host renders some of
+// them (notably bidi controls) as one cell, which makes a "full width" line
+// wrap and shifts every later row.
+func isZeroWidthRune(r rune) bool {
+	if r < 0x80 {
+		return false
+	}
+	return lipgloss.Width(string(r)) == 0
 }
 
 // sanitizeDisplayLines is like sanitizeDisplayText but keeps real line breaks
@@ -69,6 +92,7 @@ func sanitizeDisplayLines(s string) string {
 		case r >= 0xE0020 && r <= 0xE007F:
 		case r < 0x20 || r == 0x7f:
 			b.WriteByte(' ')
+		case isZeroWidthRune(r):
 		default:
 			b.WriteRune(r)
 		}

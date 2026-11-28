@@ -101,10 +101,18 @@ func run() (code int) {
 	// not delayed by a large cache directory.
 	cache.PruneAsync(cache.DefaultMaxBytes)
 
-	// Windows Console Host scrolls when a frame exactly fills the window; keep
-	// one row free so the header stays visible and repaints stay aligned.
+	// Windows Console Host needs two adjustments:
+	//   - it scrolls when a frame exactly fills the window, so keep one row free
+	//     so the header stays visible and repaints stay aligned;
+	//   - with a CJK font it draws East Asian "ambiguous" characters (ellipsis,
+	//     middle dot, arrows, Cyrillic, …) two cells wide while lipgloss counts
+	//     one, which would wrap every affected frame line. Probe the console and
+	//     let the layout compensate.
 	if runtime.GOOS == "windows" {
 		tui.SetTerminalHeightInset(1)
+		widthMode := tui.DetectConsoleWidthMode()
+		tui.SetConsoleWidthMode(widthMode)
+		logging.Info("控制台单元格宽度模式: ambiguous-wide=%v box-wide=%v", widthMode.AmbiguousWide, widthMode.BoxWide)
 	}
 
 	program := tea.NewProgram(tui.New(client, store), tea.WithAltScreen(), tea.WithMouseCellMotion())

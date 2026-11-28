@@ -1946,7 +1946,7 @@ func (m mainWindowModel) conversationRow(conv api.Conversation, selected bool, w
 	if selected {
 		marker = lipgloss.NewStyle().Foreground(colorAccent).Render("▌")
 	}
-	nameWidth := width - 2 - lipgloss.Width(timeStr)
+	nameWidth := width - 2 - displayWidth(timeStr)
 	name := padLine(truncate(conv.DisplayName(), nameWidth), nameWidth)
 	var nameRendered string
 	if selected {
@@ -1964,7 +1964,7 @@ func (m mainWindowModel) conversationRow(conv api.Conversation, selected bool, w
 	badgeWidth := 0
 	if conv.At {
 		badge = mentionBadgeStyle.Render("@")
-		badgeWidth = lipgloss.Width(badge) + 1
+		badgeWidth = displayWidth(badge) + 1
 	}
 	if conv.Unread > 0 {
 		unread := unreadBadgeStyle.Render(fmt.Sprintf("[%d]", conv.Unread))
@@ -1972,12 +1972,12 @@ func (m mainWindowModel) conversationRow(conv api.Conversation, selected bool, w
 			badge += " "
 		}
 		badge += unread
-		badgeWidth = lipgloss.Width(badge) + 1
+		badgeWidth = displayWidth(badge) + 1
 	}
 	previewWidth := maxInt(4, width-2-badgeWidth)
 	previewLine := "  " + convPreviewStyle.Render(truncate(preview, previewWidth))
 	if badge != "" {
-		gap := width - lipgloss.Width(previewLine) - lipgloss.Width(badge)
+		gap := width - displayWidth(previewLine) - displayWidth(badge)
 		if gap < 1 {
 			gap = 1
 		}
@@ -2493,10 +2493,10 @@ func formatClock(timestampMs uint64) string {
 
 // composeLeftRight joins a styled left and right string to exactly width cells.
 func composeLeftRight(width int, left, right string) string {
-	gap := width - lipgloss.Width(left) - lipgloss.Width(right)
+	gap := width - displayWidth(left) - displayWidth(right)
 	if gap < 0 {
-		left = truncate(left, maxInt(1, width-lipgloss.Width(right)-1))
-		gap = width - lipgloss.Width(left) - lipgloss.Width(right)
+		left = truncate(left, maxInt(1, width-displayWidth(right)-1))
+		gap = width - displayWidth(left) - displayWidth(right)
 	}
 	if gap < 0 {
 		gap = 0

@@ -831,7 +831,7 @@ func (m loginModel) viewCaptcha(inner int, maxRows int) []string {
 	}
 	cols := 0
 	for _, line := range strings.Split(rendered, "\n") {
-		if w := lipgloss.Width(line); w > cols {
+		if w := displayWidth(line); w > cols {
 			cols = w
 		}
 	}
@@ -913,8 +913,8 @@ func (m loginModel) loginTabAt(localX int) (loginMethod, bool) {
 	if m.focus == focusTabs {
 		indent += 2 // "‹ "
 	}
-	emailWidth := lipgloss.Width(tabInactiveStyle.Render("邮箱密码"))
-	smsWidth := lipgloss.Width(tabInactiveStyle.Render("短信验证码"))
+	emailWidth := displayWidth(tabInactiveStyle.Render("邮箱密码"))
+	smsWidth := displayWidth(tabInactiveStyle.Render("短信验证码"))
 	if localX >= indent && localX < indent+emailWidth {
 		return methodEmail, true
 	}
