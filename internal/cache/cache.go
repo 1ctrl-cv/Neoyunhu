@@ -248,19 +248,44 @@ func validateMediaURL(rawURL string) error {
 
 // PruneAsync runs Prune in the background; failures are ignored because cache
 // cleanup must never break a download.
+//
+// The directory is resolved on the calling goroutine before the goroutine
+// starts: background work must not read the mutable cache-dir override after
+// the caller returns. Tests swap that override and restore it in t.Cleanup, and
+// the background goroutine racing with the restore was reported by the race
+// detector (and could even prune the real user cache instead of the temp dir).
 func PruneAsync(maxBytes int64) {
-	go func() { _ = Prune(maxBytes) }()
+	dir := Dir()
+	pruneWaitGroup.Add(1)
+	go func() {
+		defer pruneWaitGroup.Done()
+		_ = pruneDir(dir, maxBytes)
+	}()
+}
+
+// pruneWaitGroup tracks in-flight background prunes so tests can wait for them
+// before restoring the cache directory override.
+var pruneWaitGroup sync.WaitGroup
+
+// waitForAsyncPruneForTest blocks until all scheduled background prunes have
+// finished.
+func waitForAsyncPruneForTest() {
+	pruneWaitGroup.Wait()
 }
 
 // Prune removes abandoned temp files and trims the cache to maxBytes by
 // deleting the least recently modified files first.
 func Prune(maxBytes int64) error {
+	return pruneDir(Dir(), maxBytes)
+}
+
+// pruneDir is Prune with the target directory resolved by the caller.
+func pruneDir(dir string, maxBytes int64) error {
 	pruneMu.Lock()
 	defer pruneMu.Unlock()
 	if maxBytes <= 0 {
 		maxBytes = DefaultMaxBytes
 	}
-	dir := Dir()
 	if dir == "" {
 		return errors.New("无法定位用户主目录")
 	}
