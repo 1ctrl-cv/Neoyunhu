@@ -1161,6 +1161,7 @@ func (m homeModel) detailColumn(bodyH, width int) []string {
 		lines = append(lines, titleAccentStyle.Render("关于"), "")
 		lines = append(lines, m.detailRow(width, "作者", "1ctrl-cv"), "")
 		lines = append(lines,
+			m.detailRow(width, "交流群", "430713257"),
 			m.detailRow(width, "程序", "neoyunhu"),
 			m.detailRow(width, "版本", Version),
 			m.detailRow(width, "构建", BuildTime),
