@@ -248,6 +248,8 @@ SPDX-License-Identifier: GPL-3.0-only
 
 项目使用的第三方 Go 模块见 [`go.mod`](go.mod)，其许可证文件随依赖保留在 `vendor/` 目录。
 
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+
 
 
 
