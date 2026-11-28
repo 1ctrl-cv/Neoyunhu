@@ -46,7 +46,7 @@ $env:UPDATE_SNAPSHOTS="1"; go test ./internal/tui -run TestViewSnapshots -count=
 - Release 需要仓库 Secrets：`YHCHAT_BOT_TOKEN`、`YHCHAT_RECV_ID`、`YHCHAT_RECV_TYPE`（`user` 或 `group`）；未配置时通知步骤跳过，不影响发布。
 - `run:` 步骤统一 `shell: bash`：GitHub 默认 shell 是 `bash -e`（不带 `pipefail`），`cmd | tee log` 会把失败退出码吞成 0。新增带管道的步骤不要依赖默认 shell。
 - Win7 兼容产物由 [go-legacy-win7](https://github.com/thongtech/go-legacy-win7) 构建，工具链版本与 SHA-256 固定在工作流里；升级 Go 时同步改这两处，不要去掉 `GOTOOLCHAIN=local` 与校验。
-- 本机 Windows 缺 gcc，无法跑 `-race`；竞态检查只在 CI 的 Linux runner 上执行。
+- 本机默认 PATH 里没有 gcc；如果装了 MSYS2，可以临时用 `CGO_ENABLED=1 CC=C:\msys64\mingw64\bin\gcc.exe`（并把该目录加进 `PATH`）在 Windows 上跑 `go test -race ./...`，效果与 CI 的竞态检查接近。
 
 
 ## 目录结构
