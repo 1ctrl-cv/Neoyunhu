@@ -1,0 +1,205 @@
+name: CI, Release & Notify
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*.*.*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+# 默认只读；只有发布 Release 的 job 单独申请写权限
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # tag 构建不取消，避免打断 Release 发布；分支 / PR 构建可以取消旧任务
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  YHChat_API_BASE: 'https://chat-go.jwzhd.com/open-apis/v1'
+
+# 默认 shell 是 bash -e（没有 pipefail），`cmd | tee log` 的退出码会变成 tee 的 0，
+# 失败被吞掉；显式指定 bash 才会使用 `-eo pipefail`。
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # tools/build 的 git describe / 失败通知需要完整历史与 tag
+
+      - uses: actions/setup-go@v5
+        with:
+          # 固定为开发与发布使用的版本；go.mod 里的 go 1.24.0 只是最低语言版本
+          go-version: '1.27.4'
+          cache: true
+
+      - name: Resolve version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then
+            VERSION="${REF_NAME#v}"
+          else
+            VERSION="dev-${GITHUB_SHA:0:7}"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION"
+
+      - name: gofmt check
+        run: |
+          out=$(gofmt -l . | grep -v -E '^(vendor|\.git)/' || true)
+          if [ -n "$out" ]; then
+            printf '❌ 以下文件未通过 gofmt：\n%s\n' "$out" | tee build_error.log
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./... 2>&1 | tee build_error.log
+
+      - name: go test
+        run: go test -v -race -count=1 -coverprofile=coverage.out -covermode=atomic ./... 2>&1 | tee build_error.log
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.out
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Build (cross-platform)
+        run: |
+          chmod +x scripts/build.sh
+          ./scripts/build.sh -version "$VERSION" -out dist -skip-checks -skip-tests 2>&1 | tee build_error.log
+
+      # ===== Win7 兼容产物（go-legacy-win7）=====
+      - name: Build Windows (Win7 compatible)
+        run: |
+          GLW7_VERSION="1.27.4-1"
+          # 下载物必须校验 SHA-256：第三方工具链直接参与发布产物的构建
+          GLW7_SHA256="ac19ede77803f1b7e1de6bd43fa01882c6b16e8efd06a78416392a08bca99bc2"
+          GLW7_TARBALL="$RUNNER_TEMP/glw7.tar.gz"
+          GLW7_DIR="$RUNNER_TEMP/go-legacy-win7"
+
+          mkdir -p "$GLW7_DIR"
+          curl -fsSL -o "$GLW7_TARBALL" \
+            "https://github.com/thongtech/go-legacy-win7/releases/download/v${GLW7_VERSION}/go-legacy-win7-${GLW7_VERSION}.linux_amd64.tar.gz"
+          echo "${GLW7_SHA256}  ${GLW7_TARBALL}" | sha256sum -c -
+          tar -xzf "$GLW7_TARBALL" -C "$GLW7_DIR" --strip-components=1
+
+          export GOROOT="$GLW7_DIR"
+          export PATH="$GOROOT/bin:$PATH"
+          export GOTOOLCHAIN=local     # 只使用刚校验过的工具链，禁止隐式下载其他 Go
+          export CGO_ENABLED=0
+
+          MODULE=$(go list -m)
+          LDFLAGS="-s -w \
+            -X ${MODULE}/internal/tui.Version=${VERSION} \
+            -X ${MODULE}/internal/tui.Commit=${GITHUB_SHA:0:7} \
+            -X ${MODULE}/internal/tui.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+          for target in windows/386 windows/amd64 windows/arm64; do
+            GOOS="${target%/*}"
+            GOARCH="${target#*/}"
+            output="dist/neoyunhu-windows7-${GOARCH}.exe"
+            echo "构建 Win7 兼容产物: ${output}"
+            "$GOROOT/bin/go" build \
+              -trimpath -buildvcs=false -mod=vendor \
+              -ldflags "$LDFLAGS" \
+              -o "$output" .
+          done 2>&1 | tee build_error.log
+
+      - name: Compute SHA-256 checksums
+        run: |
+          cd dist
+          sha256sum neoyunhu-* > SHA256SUMS
+          echo "----- SHA256SUMS -----"
+          cat SHA256SUMS
+
+      - name: Upload build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neoyunhu-binaries
+          path: dist/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # ===== 仅 tag 失败：云湖通知 =====
+      - name: Notify YHChat failure
+        if: github.ref_type == 'tag' && failure()
+        env:
+          YHChat_BOT_TOKEN: ${{ secrets.YHCHAT_BOT_TOKEN }}
+          YHChat_RECV_ID: ${{ secrets.YHCHAT_RECV_ID }}
+          YHChat_RECV_TYPE: ${{ secrets.YHCHAT_RECV_TYPE }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: bash .github/workflows/ci-notify.sh failure "$GITHUB_SHA" "$REF_NAME" "$REF_TYPE"
+
+  release:
+    name: Publish Release & Notify
+    needs: build-test
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # 通知脚本用 git describe / git log 生成变更列表
+
+      - name: Resolve version
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: echo "VERSION=${REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: neoyunhu-binaries
+          path: dist
+
+      - name: Publish Release
+        id: publish
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/neoyunhu-*
+            dist/SHA256SUMS
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Notify YHChat success
+        env:
+          YHChat_BOT_TOKEN: ${{ secrets.YHCHAT_BOT_TOKEN }}
+          YHChat_RECV_ID: ${{ secrets.YHCHAT_RECV_ID }}
+          YHChat_RECV_TYPE: ${{ secrets.YHCHAT_RECV_TYPE }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: bash .github/workflows/ci-notify.sh success "$GITHUB_SHA" "$REF_NAME" "$REF_TYPE"
+
+      - name: Notify YHChat failure
+        if: failure() && steps.publish.outcome != 'success'
+        env:
+          YHChat_BOT_TOKEN: ${{ secrets.YHCHAT_BOT_TOKEN }}
+          YHChat_RECV_ID: ${{ secrets.YHCHAT_RECV_ID }}
+          YHChat_RECV_TYPE: ${{ secrets.YHCHAT_RECV_TYPE }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: bash .github/workflows/ci-notify.sh failure "$GITHUB_SHA" "$REF_NAME" "$REF_TYPE"
