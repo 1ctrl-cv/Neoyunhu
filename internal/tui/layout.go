@@ -9,6 +9,21 @@ import (
 // chromePadX is the horizontal padding of the full-screen frame.
 const chromePadX = 2
 
+// terminalHeightInset shaves reserved rows from the bottom of the layout.
+// Windows Console Host scrolls the alt screen by one row when a frame exactly
+// fills the window, which shifts the header off-screen and desyncs subsequent
+// partial repaints. Keeping one row free avoids that.
+var terminalHeightInset int
+
+// SetTerminalHeightInset configures the reserved-row count (0 disables it).
+// It is set by the platform entry point before the Bubble Tea program starts.
+func SetTerminalHeightInset(rows int) {
+	if rows < 0 {
+		rows = 0
+	}
+	terminalHeightInset = rows
+}
+
 // screenSize normalizes a possibly unknown terminal size to usable defaults.
 func screenSize(width, height int) (int, int) {
 	if width <= 0 {
@@ -16,6 +31,9 @@ func screenSize(width, height int) (int, int) {
 	}
 	if height <= 0 {
 		height = 24
+	}
+	if terminalHeightInset > 0 {
+		height = maxInt(8, height-terminalHeightInset)
 	}
 	return width, height
 }

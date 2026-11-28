@@ -73,6 +73,7 @@ vendor/                      依赖（提交进仓库，离线构建）
 - 页面统一通过 `internal/tui/shell.go` 的 `renderSidebar` 渲染侧边栏，通过 `switchSectionMsg` 切换页面；新增页面需同时更新 App 的 screen/路由/View 与 `TestViewFitsTerminal`。
 - 实时消息统一由 `internal/api.WSClient` 产生 `WSEvent`，App 通过 `wsEventMsg{ws: client, ...}` 转发给聊天模型；`wsEventMsg` 必须携带来源 client，App 只处理当前连接的事件/关闭信号。测试中必须设置 `app.wsEnabled=false`，禁止建立真实 WebSocket 连接（WS 层测试使用本地假 TCP 服务器）。
 - `vendor/github.com/charmbracelet/bubbletea/key_windows.go` 有本地补丁：Windows Console Host 的 window-buffer-size 事件报告的是含 scrollback 的缓冲区尺寸，补丁改为查询可见窗口尺寸。`go mod vendor` 会覆盖此补丁；升级 Bubble Tea 时需确认上游已修复或重新应用。
+- Windows 实际运行会在底部预留 1 行（`tui.SetTerminalHeightInset(1)`）：Console Host 在帧正好填满窗口时会向上滚动一行，导致标题栏/提示栏错位。测试不设置该 inset，快照保持全高。
 - 时间格式必须使用 `timeNow` / `timeLocation`（`internal/tui/mainwindow.go`），测试会冻结时间保证快照确定性。
 - 鼠标：`main.go` 通过 `tea.WithMouseCellMotion()` 开启；各页面与聊天 overlay 在 Update 中处理 `tea.MouseMsg`，用 `shell.go` 的 `mouseBodyLocal` / `standardColumns` / `isLeftClick` / `wheelDelta` 做命中测试；overlay 支持右键关闭。新增可点击区域要同步加 `mouse_test.go` 用例。
 - 新增/修改 API 调用时：同步更新 `docs/API_NOTES.md`，并在 `internal/api/*_test.go` 加 protobuf fixture 测试。
