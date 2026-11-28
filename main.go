@@ -101,6 +101,12 @@ func run() (code int) {
 	// not delayed by a large cache directory.
 	cache.PruneAsync(cache.DefaultMaxBytes)
 
+	// Windows Console Host scrolls when a frame exactly fills the window; keep
+	// one row free so the header stays visible and repaints stay aligned.
+	if runtime.GOOS == "windows" {
+		tui.SetTerminalHeightInset(1)
+	}
+
 	program := tea.NewProgram(tui.New(client, store), tea.WithAltScreen(), tea.WithMouseCellMotion())
 	if _, runErr := program.Run(); runErr != nil {
 		logging.Error("程序运行失败: %v", runErr)
