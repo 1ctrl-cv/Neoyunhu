@@ -356,6 +356,50 @@ func TestProfileAboutPage(t *testing.T) {
 	}
 }
 
+func TestProfileAcknowledgementsPage(t *testing.T) {
+	ts := newTestServer(t)
+	app, _ := newTestApp(t, ts)
+	loginEmail(t, app)
+	openHomeScreen(t, app)
+
+	// The menu keeps acknowledgements directly below About so contributors can
+	// be added above the open-source list later.
+	aboutIndex, ackIndex := -1, -1
+	for i, item := range profileMenuItems {
+		switch item.Label {
+		case "关于":
+			aboutIndex = i
+		case "致谢":
+			ackIndex = i
+		}
+	}
+	if aboutIndex < 0 || ackIndex != aboutIndex+1 {
+		t.Fatalf("menu order: about=%d acknowledgements=%d", aboutIndex, ackIndex)
+	}
+
+	for app.home.menuIndex < len(profileMenuItems)-1 && profileMenuItems[app.home.menuIndex].Label != "致谢" {
+		sendKey(t, app, tea.KeyDown)
+	}
+	cmd := sendKey(t, app, tea.KeyEnter)
+	applyAll(t, app, cmd)
+	if app.home.detail != detailAcknowledgements {
+		t.Fatalf("detail = %v, want acknowledgements", app.home.detail)
+	}
+	view := app.View()
+	for _, want := range []string{
+		"使用的开源项目：",
+		"Bubble Tea", "MIT",
+		"Bubbles", "Lip Gloss",
+		"charm/x/ansi", "termenv",
+		"protobuf-go", "BSD-3-Clause",
+		"go.mod / vendor",
+	} {
+		if !strings.Contains(view, want) {
+			t.Errorf("acknowledgements missing %q\n%s", want, view)
+		}
+	}
+}
+
 func TestAddFriendDialogLayout(t *testing.T) {
 	ts := newTestServer(t)
 	app, _ := newTestApp(t, ts)

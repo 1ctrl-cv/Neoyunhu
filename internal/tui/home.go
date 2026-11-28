@@ -37,6 +37,7 @@ const (
 	detailLogoutConfirm
 	detailSettings
 	detailAbout
+	detailAcknowledgements
 	detailPlaceholderCreateGroup
 	detailPlaceholderCreateBot
 	detailPlaceholderBotConsole
@@ -62,6 +63,7 @@ var profileMenuItems = []profileMenuItem{
 	{Label: "机器人控制台", Detail: detailPlaceholderBotConsole, Hint: "后续版本支持"},
 	{Label: "设置", Detail: detailSettings, Hint: "配置文件与登录状态"},
 	{Label: "关于", Detail: detailAbout, Hint: "作者与项目信息"},
+	{Label: "致谢", Detail: detailAcknowledgements, Hint: "开源项目与许可证"},
 	{Label: "切换账号", Detail: detailAccounts, Hint: "多账号管理"},
 	{Label: "退出登录", Detail: detailLogoutConfirm, Hint: "清除本地 token"},
 }
@@ -1168,6 +1170,26 @@ func (m homeModel) detailColumn(bodyH, width int) []string {
 		)
 		lines = append(lines, "")
 		lines = append(lines, hintStyle.Render(truncate(" 项目地址：https://github.com/1ctrl-cv/Neoyunhu", maxInt(8, width-2))))
+	case detailAcknowledgements:
+		// Contributors may be added above the open-source list later; keep
+		// both kinds of entries on the same row/section styles.
+		lines = append(lines, titleAccentStyle.Render("致谢"), "")
+		lines = append(lines, labelStyle.Render(truncate(" 使用的开源项目：", maxInt(8, width-2))))
+		for _, project := range []struct {
+			name    string
+			license string
+		}{
+			{"Bubble Tea", "MIT"},
+			{"Bubbles", "MIT"},
+			{"Lip Gloss", "MIT"},
+			{"charm/x/ansi", "MIT"},
+			{"termenv", "MIT"},
+			{"protobuf-go", "BSD-3-Clause"},
+		} {
+			lines = append(lines, m.acknowledgementRow(width, project.name, project.license))
+		}
+		lines = append(lines, "")
+		lines = append(lines, hintStyle.Render(truncate(" 间接依赖及完整版本见 go.mod / vendor", maxInt(8, width-2))))
 	case detailPlaceholderCreateGroup, detailPlaceholderCreateBot, detailPlaceholderBotConsole:
 		lines = append(lines, titleAccentStyle.Render(truncate(m.placeholderTitle(), maxInt(8, width-2))), "")
 		lines = append(lines, hintStyle.Render(" 该功能将在后续版本实现。"))
@@ -1600,6 +1622,16 @@ func accountLabel(account config.Account) string {
 // detailRow renders a label/value row inside the detail pane.
 func (m homeModel) detailRow(width int, label, value string) string {
 	const labelW = 10
+	labelText := padLine(label, labelW)
+	valueText := truncate(value, maxInt(4, width-labelW-3))
+	return "  " + labelStyle.Render(labelText) + valueStyle.Render(valueText)
+}
+
+// acknowledgementRow uses a slightly wider label column for module names; the
+// same helper is used for a future contributors section so both sections keep
+// the same typography and alignment.
+func (m homeModel) acknowledgementRow(width int, label, value string) string {
+	const labelW = 13
 	labelText := padLine(label, labelW)
 	valueText := truncate(value, maxInt(4, width-labelW-3))
 	return "  " + labelStyle.Render(labelText) + valueStyle.Render(valueText)

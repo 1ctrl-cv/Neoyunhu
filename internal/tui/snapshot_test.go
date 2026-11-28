@@ -115,6 +115,14 @@ func TestViewSnapshots(t *testing.T) {
 	applyAll(t, app, cmd)
 	snap.check("profile_about", app.View())
 
+	sendKey(t, app, tea.KeyEsc)
+	for app.home.menuIndex < len(profileMenuItems)-1 && profileMenuItems[app.home.menuIndex].Label != "致谢" {
+		sendKey(t, app, tea.KeyDown)
+	}
+	cmd = sendKey(t, app, tea.KeyEnter)
+	applyAll(t, app, cmd)
+	snap.check("profile_acknowledgements", app.View())
+
 	// Personal profile page and its edit dialog.
 	sendKey(t, app, tea.KeyEsc)
 	sendKeyRunes(t, app, 'g') // jump the menu cursor back to the top
