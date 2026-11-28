@@ -1164,6 +1164,7 @@ func (m homeModel) detailColumn(bodyH, width int) []string {
 			m.detailRow(width, "构建", BuildTime),
 			m.detailRow(width, "commit", Commit),
 			m.detailRow(width, "引擎", "Go + Bubble Tea"),
+			m.detailRow(width, "许可证", "GPLv3"),
 		)
 		lines = append(lines, "")
 		lines = append(lines, hintStyle.Render(truncate(" 项目地址：https://github.com/1ctrl-cv/Neoyunhu", maxInt(8, width-2))))

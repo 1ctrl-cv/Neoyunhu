@@ -349,7 +349,7 @@ func TestProfileAboutPage(t *testing.T) {
 		t.Fatalf("detail = %v, want about", app.home.detail)
 	}
 	view = app.View()
-	for _, want := range []string{"作者", "1ctrl-cv", "项目地址", "https://github.com/1ctrl-cv/Neoyunhu"} {
+	for _, want := range []string{"作者", "1ctrl-cv", "项目地址", "https://github.com/1ctrl-cv/Neoyunhu", "许可证", "GPLv3"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("about view missing %q\n%s", want, view)
 		}
