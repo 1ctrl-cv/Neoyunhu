@@ -6,6 +6,24 @@ import (
 	"testing"
 )
 
+// TestIsVersionTag ensures only real version tags are used as the build
+// version. An abbreviated commit hash such as "989c67a" starts with a digit and
+// must not be mistaken for a version.
+func TestIsVersionTag(t *testing.T) {
+	versions := []string{"1.2.3", "v1.2.3", "0.1.0-dev", "v2.0.0-rc.1", "1.2.3-dirty", "v1.2.3-5-gabc1234"}
+	for _, s := range versions {
+		if !isVersionTag(s) {
+			t.Errorf("isVersionTag(%q) = false, want true", s)
+		}
+	}
+	notVersions := []string{"", "v", "989c67a", "abc1234", "dev-989c67a", "v1", "release"}
+	for _, s := range notVersions {
+		if isVersionTag(s) {
+			t.Errorf("isVersionTag(%q) = true, want false", s)
+		}
+	}
+}
+
 // TestValidateOutDirRejectsUnsafePaths verifies that -out cannot point at the
 // repository root, an ancestor, a filesystem root or .git.
 func TestValidateOutDirRejectsUnsafePaths(t *testing.T) {

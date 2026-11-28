@@ -296,13 +296,22 @@ func collectMeta(requestedVersion, goBin string) (*buildMeta, error) {
 	return meta, nil
 }
 
-// isVersionTag reports whether a git describe output starts like a version.
+// isVersionTag reports whether a git describe output starts like a version
+// number. A bare abbreviated commit hash can start with a digit too (for
+// example "989c67a"), so a numeric major component followed by a dot is
+// required; otherwise unversioned commits get the commit hash as their version.
 func isVersionTag(s string) bool {
 	s = strings.TrimPrefix(s, "v")
-	if s == "" {
+	major, _, found := strings.Cut(s, ".")
+	if !found || major == "" {
 		return false
 	}
-	return s[0] >= '0' && s[0] <= '9'
+	for _, r := range major {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // modulePath returns the module path declared in go.mod.
