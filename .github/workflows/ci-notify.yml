@@ -98,14 +98,27 @@ jobs:
           curl -fsSL -o "$GLW7_TARBALL" \
             "https://github.com/thongtech/go-legacy-win7/releases/download/v${GLW7_VERSION}/go-legacy-win7-${GLW7_VERSION}.linux_amd64.tar.gz"
           echo "${GLW7_SHA256}  ${GLW7_TARBALL}" | sha256sum -c -
-          tar -xzf "$GLW7_TARBALL" -C "$GLW7_DIR" --strip-components=1
-
-          export GOROOT="$GLW7_DIR"
+          # 压缩包内层是 ./go-legacy-win7/bin/go，所以先完整解压再定位 GOROOT，
+          # 不要用 --strip-components（不同 tar 对 ./ 前缀的剥离行为不一致）。
+          tar -xzf "$GLW7_TARBALL" -C "$GLW7_DIR"
+          GOROOT="$GLW7_DIR/go-legacy-win7"
+          if [ ! -x "$GOROOT/bin/go" ]; then
+            found="$(find "$GLW7_DIR" -type f -path '*/bin/go' | head -n 1)"
+            if [ -n "$found" ]; then
+              GOROOT="$(dirname "$(dirname "$found")")"
+            fi
+          fi
+          if [ ! -x "$GOROOT/bin/go" ]; then
+            echo "未能在解压目录中找到 Go 工具链: $GLW7_DIR" >&2
+            exit 1
+          fi
+          export GOROOT
           export PATH="$GOROOT/bin:$PATH"
           export GOTOOLCHAIN=local     # 只使用刚校验过的工具链，禁止隐式下载其他 Go
           export CGO_ENABLED=0
+          "$GOROOT/bin/go" version
 
-          MODULE=$(go list -m)
+          MODULE=$("$GOROOT/bin/go" list -m)
           LDFLAGS="-s -w \
             -X ${MODULE}/internal/tui.Version=${VERSION} \
             -X ${MODULE}/internal/tui.Commit=${GITHUB_SHA:0:7} \
