@@ -127,14 +127,12 @@ else
   if [ -z "$RAW_COMMITS" ]; then
     RECENT_COMMITS="- 无提交记录"
   else
-    # 限制最多显示 15 行，防止消息过长被云湖拒绝
-    MAX_LINES=15
+    # 「最近提交」只保留最近 5 条，不追加「以及另外 N 条提交」提示。
+    MAX_LINES=5
     COMMIT_COUNT=$(echo "$RAW_COMMITS" | grep -c '^-' || true)
 
     if [ "$COMMIT_COUNT" -gt "$MAX_LINES" ]; then
       RECENT_COMMITS=$(echo "$RAW_COMMITS" | head -n "$MAX_LINES")
-      RECENT_COMMITS="${RECENT_COMMITS}
-- ... 以及另外 $((COMMIT_COUNT - MAX_LINES)) 条提交"
     else
       RECENT_COMMITS="$RAW_COMMITS"
     fi
