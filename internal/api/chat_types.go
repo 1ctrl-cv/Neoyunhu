@@ -119,7 +119,7 @@ type Message struct {
 	MsgID       string
 	Sender      Sender
 	Direction   string // "left" / "right" (set by the server for the current user)
-	ContentType int32  // 1 文本, 2 图片, 3 markdown, 4 文件, 5 表单, 7 表情, 8 html, 11 语音, 13 通话, 14 A2UI
+	ContentType int32  // 1 文本, 2 图片, 3 markdown, 4 文件, 5 表单, 7 表情, 8 html, 9 系统提示, 11 语音, 13 通话, 14 A2UI
 	Content     MessageContent
 	TimestampMs uint64
 	MsgSeq      uint64
@@ -134,6 +134,11 @@ type Message struct {
 
 // ContentTypeText is the content_type value for plain text messages.
 const ContentTypeText = int32(1)
+
+// ContentTypeTip is the content_type value for group/system tip messages such
+// as "已将X添加为群管理员" or "上传了群文件". They have no sender and are shown
+// as centered notices by the official client.
+const ContentTypeTip = int32(9)
 
 // Preview returns a one-line representation of the message.
 func (m Message) Preview() string {
@@ -169,6 +174,11 @@ func (m Message) Preview() string {
 			return text
 		}
 		return "[HTML 消息]"
+	case ContentTypeTip:
+		if text := collapseWhitespace(m.Content.Text); text != "" {
+			return text
+		}
+		return "[系统提示]"
 	case 10, 12:
 		return "[视频]"
 	case 11:
