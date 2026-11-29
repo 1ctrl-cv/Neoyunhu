@@ -16,6 +16,8 @@
 //	neoyunhu -debug           # write HTTP/WebSocket debug logs
 package main
 
+//go:generate go run ./tools/winicon
+
 import (
 	"flag"
 	"fmt"

@@ -56,7 +56,9 @@ internal/cache/              媒体缓存（~/.neoyunhu/cache/；下载串行化
 internal/tui/                所有界面：app 根模型、登录、聊天（mainwindow + chat_overlays）、通讯录、
                              社区、我的（home）、共享侧边栏（shell）、样式、快照测试
 internal/captchaimg/         图形验证码 → ANSI 半块字符渲染（含真实图片 fixture）
+assets/                     应用图标源图（icon.png）与生成的多尺寸 icon.ico
 tools/build/                 跨平台全量构建器（被 scripts/build.* 调用）
+tools/winicon/               纯 Go 图标生成器（PNG → ICO + Windows .rsrc syso）
 .github/workflows/           CI + Release + 云湖机器人通知（ci-notify.yml / ci-notify.sh）
 docs/API_NOTES.md            实际调用/实测的 API 记录（协议字段、响应）
 docs/VERIFICATION.md         登录里程碑独立验收报告
@@ -79,6 +81,13 @@ vendor/                      依赖（提交进仓库，用于离线构建）
 - **鼠标**：`main.go` 用 `tea.WithMouseCellMotion()` 开启；各页面与聊天 overlay 在 Update 里处理 `tea.MouseMsg`，命中测试用 `shell.go` 的 `mouseBodyLocal` / `standardColumns` / `isLeftClick` / `wheelDelta`；overlay 支持右键关闭。新增可点击区域要同步补 `mouse_test.go`。
 - **API**：新增/修改 API 调用时同步更新 `docs/API_NOTES.md`，并在 `internal/api/*_test.go` 补 protobuf fixture 测试。不要修改 `internal/api/proto.go` 中已验证的 UserInfo 解码语义（字段号/类型以 `../yhchatAPI/src/full.proto` 为准）。
 - **缓存目录状态**：`internal/cache` 的后台清理 `PruneAsync` 在调用时解析目录快照，后台只使用该快照；测试必须用 `useTempCache`（其 cleanup 会等待后台清理结束）。新增直接调用 `PruneAsync` 的测试也要在结束前 `waitForAsyncPruneForTest()`，否则 `-race` 会报数据竞争。
+
+### 应用图标（Windows）
+
+- 图标源图是 `assets/icon.png`（正方形 PNG，推荐 1024×1024，至少 256×256，透明背景）；不要手工编辑 `.ico` / `.syso`。
+- 替换源图后运行 `go generate ./...`（即 `go run ./tools/winicon`）重新生成 `assets/icon.ico` 和仓库根目录的 `rsrc_windows_{386,amd64,arm64}.syso`，并一并提交；`.syso` 必须放在 `main` 包目录，文件名后缀让 Go 只在对应 Windows 目标构建时链接，Linux/macOS 构建自动忽略。
+- `tools/winicon` 是纯标准库生成器（COFF/.rsrc 写入部分派生自 MIT 许可的 [akavel/rsrc](https://github.com/akavel/rsrc)，许可见 `tools/winicon/internal/LICENSE-rsrc.txt`）；不要用 `-ldflags` 或 PE 后处理来加图标。
+- 新增/修改图标后，Windows 产物会多出 `.rsrc` 段；需要确认时可用 `debug/pe` 检查 `.rsrc` 段与 `RT_ICON`/`RT_GROUP_ICON` 资源，避免生成空图标。
 
 ### Windows / Console Host 兼容
 

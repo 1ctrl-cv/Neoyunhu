@@ -33,6 +33,7 @@ Neoyunhu 是一个用 Go + [Bubble Tea](https://github.com/charmbracelet/bubblet
 - **多账号**：「切换账号」页面可保存多个账号并一键切换（当前账号 token 持久化，登录新账号自动加入列表）
 - **日志与缓存**：日志写入 `~/.neoyunhu/log/`（自动轮转），图片/视频等媒体按需缓存到 `~/.neoyunhu/cache/`（启动时自动清理，上限 512 MiB）
 - **跨平台**：纯 Go、无 CGO；Windows（386/amd64/arm64）、macOS（amd64/arm64）、Linux（amd64/arm64/386/armv6/armv7/loong64/riscv64）
+- **Windows 应用图标**：`.exe` 内嵌应用图标（源图 `assets/icon.png`，替换后执行 `go generate ./...` 重新生成）
 - **鼠标操作**：点击左侧栏切换页面、点击会话 / 联系人 / 分区 / 文章 / 菜单项、点击按钮（进入聊天 / 发送申请 / 取消）、滚轮选择列表与消息；登录页的登录方式标签支持鼠标点击
 - **全终端界面**：顶部标题栏 + 内容区 + **最底部快捷键提示栏**，不使用浮动卡片；小终端自动收紧间距（建议 ≥24 行）
 
