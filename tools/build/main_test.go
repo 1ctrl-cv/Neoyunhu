@@ -3,8 +3,27 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 )
+
+// TestDevBaseVersionMatchesTUI keeps the development version shown by local
+// builds (tools/build fallback) in sync with the value compiled into the
+// application. After a release both must be bumped together.
+func TestDevBaseVersionMatchesTUI(t *testing.T) {
+	path := filepath.Join("..", "..", "internal", "tui", "version.go")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	match := regexp.MustCompile(`(?m)^\s*Version\s*=\s*"([^"]+)"`).FindSubmatch(raw)
+	if match == nil {
+		t.Fatalf("no Version assignment found in %s", path)
+	}
+	if got := string(match[1]); got != devBaseVersion {
+		t.Fatalf("internal/tui/version.go Version = %q, want %q (update both together)", got, devBaseVersion)
+	}
+}
 
 // TestIsVersionTag ensures only real version tags are used as the build
 // version. An abbreviated commit hash such as "989c67a" starts with a digit and

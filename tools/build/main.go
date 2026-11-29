@@ -25,6 +25,12 @@ import (
 
 const appName = "neoyunhu"
 
+// devBaseVersion is the version prefix used for builds that do not come from a
+// release tag. It must stay in sync with internal/tui/version.go (enforced by
+// TestDevBaseVersionMatchesTUI); after publishing vX.Y.Z bump it to the next
+// planned development version.
+const devBaseVersion = "0.1.0-dev"
+
 // options holds the command line configuration.
 type options struct {
 	version    string
@@ -67,7 +73,7 @@ func main() {
 	fs := flag.NewFlagSet(appName+" build", flag.ContinueOnError)
 	fs.SetOutput(os.Stdout)
 	fs.Usage = func() { fmt.Fprint(os.Stdout, usageText()) }
-	fs.StringVar(&opts.version, "version", "", "版本号（默认取 git tag，否则 0.1.0-dev+commit）")
+	fs.StringVar(&opts.version, "version", "", "版本号（默认取 git tag，否则 "+devBaseVersion+"+commit）")
 	fs.StringVar(&opts.outDir, "out", "dist", "输出目录（默认 <仓库>/dist）")
 	fs.StringVar(&opts.targets, "targets", "", "目标列表，逗号或空格分隔（默认全部常用 Windows/Linux 架构）")
 	fs.BoolVar(&opts.skipChecks, "skip-checks", false, "跳过 gofmt / go vet")
@@ -94,13 +100,13 @@ func main() {
 
 // usageText returns the -help output.
 func usageText() string {
-	return `neoyunhu 全量构建（Windows / macOS / Linux）
+	return strings.ReplaceAll(`neoyunhu 全量构建（Windows / macOS / Linux）
 
 用法: go run ./tools/build [选项]
 （更常用的入口: pwsh -File scripts\build.ps1 或 ./scripts/build.sh，二者都会转发到这里）
 
 选项:
-  -version <版本>   版本号（默认取 git tag，否则 0.1.0-dev+<commit>）
+  -version <版本>   版本号（默认取 git tag，否则 {{DEV_VERSION}}+<commit>）
   -out <目录>       输出目录（默认 <仓库>/dist；清理时只删除旧的 neoyunhu-* 可执行文件）
   -targets <列表>   目标列表，逗号或空格分隔，默认:
                     windows/386 windows/amd64 windows/arm64
@@ -118,7 +124,7 @@ func usageText() string {
   go run ./tools/build
   go run ./tools/build -version 1.0.0 -skip-tests
   go run ./tools/build -targets windows/amd64,darwin/arm64,linux/amd64
-`
+`, "{{DEV_VERSION}}", devBaseVersion)
 }
 
 // run executes the whole build.
@@ -279,9 +285,9 @@ func collectMeta(requestedVersion, goBin string) (*buildMeta, error) {
 		}
 	}
 	if version == "" {
-		version = "0.1.0-dev"
+		version = devBaseVersion
 		if meta.Commit != "unknown" {
-			version = "0.1.0-dev+" + meta.Commit
+			version = devBaseVersion + "+" + meta.Commit
 		}
 	}
 	// Only auto-derived versions get the dirty marker; an explicitly requested

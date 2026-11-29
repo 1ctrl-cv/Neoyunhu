@@ -145,6 +145,16 @@ Windows 老版 Console Host（conhost.exe）与普通终端行为不同，以下
 - `go test` 在 Linux 上用 `-race -covermode=atomic`；提交前在本地能跑 `-race` 时尽量先跑。
 - Win7 兼容产物由 [go-legacy-win7](https://github.com/thongtech/go-legacy-win7) 构建：工具链版本与 SHA-256 固定在工作流里，升级 Go 时两处一起改，不要去掉 `GOTOOLCHAIN=local` 与校验；解压后需先定位 GOROOT 再调用 `$GOROOT/bin/go`。调用 `go build` 时必须把 `GOOS`/`GOARCH` 作为环境变量传给命令（只赋给 shell 变量不会生效，否则会按宿主 linux/amd64 编译出 ELF 却命名为 `.exe`）；`Validate Windows executables` 步骤会用 MZ 魔数校验所有 `.exe`，不是 PE 就直接失败。
 
+## 版本号与发布
+
+- 版本号有三种来源：
+  - **开发默认**：`internal/tui/version.go` 的 `Version`（不注入 ldflags 时显示，例如 `0.1.0-dev`）；
+  - **本地/无 tag 构建兜底**：`tools/build` 的 `devBaseVersion`，生成 `<devBaseVersion>+<commit>`（工作区脏再加 `-dirty`）；它必须和 `internal/tui/version.go` 保持一致，`TestDevBaseVersionMatchesTUI` 会检查；
+  - **Release**：git tag `vX.Y.Z`，CI 取 tag 去掉 `v` 作为版本（显式传入，不追加 dirty）；CI 分支 Snapshot 构建用 `dev-<short sha>`。
+- 当前开发基数 `0.1.0-dev`，对应首个待发布版本 `v0.1.0`；仓库目前没有任何 tag。
+- **该改就改**：每次发布 `vX.Y.Z` 之后，主动把开发基数提升为下一个计划版本（0.x 阶段用 `X.(Y+1).0-dev`，例如 `0.1.0` 发布后改成 `0.2.0-dev`；只发补丁则用 `X.Y.(Z+1)-dev`），同时更新 `internal/tui/version.go` 与 `tools/build/main.go` 并说明变更，不需要每次单独询问用户。
+- 发布方式：`git tag vX.Y.Z && git push origin vX.Y.Z`；tag 需符合 `v*.*.*` 才会触发 Release 工作流（`v1.2.3-rc.1` 这类预发布 tag 也匹配）。
+
 ## 参考
 
 - 上游 API 文档：`../yhchatAPI/src/api/v1/*.md`、`../yhchatAPI/src/full.proto`、`../yhchatAPI/src/api/wss/`
