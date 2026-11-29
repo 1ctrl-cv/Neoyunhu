@@ -65,7 +65,11 @@ type GroupInfo struct {
 	MyGroupNickname   string   // my_group_nickname=28, 我的群昵称
 	GroupCode         string   // group_code=29, 群口令
 	HideGroupMembers  bool     // hide_group_members=30, 是否隐藏群成员
-	BanReason         string   // ban_reason=34, 封禁原因
+
+	// DenyMembersUploadToGroupDisk 表示是否禁止群成员上传文件到群云盘
+	// （deny_members_upload_to_group_disk=33）。
+	DenyMembersUploadToGroupDisk bool   // deny_members_upload_to_group_disk=33
+	BanReason                    string // ban_reason=34, 封禁原因
 }
 
 // GroupMember is one entry of the group member list (群成员).
