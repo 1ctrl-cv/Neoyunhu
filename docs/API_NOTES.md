@@ -305,3 +305,16 @@ message Status { int64 request_id = 1; int32 code = 2; string msg = 3; }
 
 
 
+
+
+## 群资料管理（消息类型限制 / 高级管理 / 机器人 / 指令，2026-11）
+
+- **编辑群资料** `POST /v1/group/edit-group`：protobuf `EditGroupRequest{group_id=2,name=3,introduction=4,avatar_url=5,direct_join=6,history_msg=7,category_name=8,category_id=9,private=10,hide_group_members=11}`。该接口是**覆盖式**编辑，未携带的字段会被清空，因此客户端先读取 `GroupInfo` 再整包提交（包括名称、简介、头像、分类等）。
+- **消息类型限制** `POST /v1/group/msg-type-limit`，JSON `{"groupId":"..","type":"text,image"}`：`type` 是**被禁用**的消息类型名（不是允许的类型），逗号分隔，空串表示不限制；名称有 `text`/`image`/`markdown`/`file`/`post`/`expression`/`html`/`video`/`audio`/`liveAudio`。注意 `yhchatAPI` 文档写成数字 ID，但社区 SDK（yhchat-sdk-core）明确使用名称，界面按“允许发送的类型”勾选，保存时提交其补集；`GroupData.limited_msg_type`（字段 22）同样按名称解析（兼容数字写法）。
+- **设置消息自动删除时间** `POST /v1/group/edit-auto-delete-message`，JSON `{"groupId","autoDeleteMessage":0|90|365|730}`。文档只列出 0 / 90 / 365 / 730，未写明单位，原样透传由服务端裁决。
+- **禁止群成员上传群云盘** `POST /v1/group/edit-stop-member-upload-group-file`，JSON `{"groupId","stopMemberUploadGroupFile":0|1}`；`GroupData.deny_members_upload_to_group_disk`（字段 33）是当前状态。
+- **解散群聊** `POST /v1/group/dismiss-group`：protobuf `DismissGroupRequest{group_id=2}` + `StatusResponse`。**退出群聊没有独立接口**，走通讯录的 `/v1/friend/delete-friend`（JSON `{"chatId","chatType":2}`）。
+- **群机器人列表** `POST /v1/group/bot-list`：protobuf `BotListRequest{group_id=2}` → `BotListResponse{status=1,bot=2(repeated BotData),instruction=3,menu=4}`；界面只解码机器人字段（`bot_id=1,name=2,avatar_url=4,introduction=6`）。移除机器人用 `POST /v1/group/remove-bot`，JSON `{"groupId","botId"}`。
+- **群机器人权限**：`POST /v1/bot/group-permission-get`（文档没有请求体示例，实测/实现按 `{"groupId","botId"}` 发送）→ `data{allowEditGroupInfo,allowGagMember,allowRemoveMember,allowGroupTagManage}`（0/1）；保存用 `POST /v1/bot/group-permission-edit`，JSON 增加 `botId`/`groupId`。官方 UI 还有第 5 个「允许获取群成员列表」开关，公开文档未定义字段名，客户端暂不展示。
+- **群指令列表** `POST /v1/group/instruction-list`，JSON `{"groupId"}` → `data.instructions[]{botId,botName,name,desc,id,sort,auth}`；`auth` 为 0=所有人可用、1=所有人禁用、2=群主可用、3=群主管理员可用。
+- **转让群主**：公开文档没有该接口；界面保留入口，但提示「接口未公开，暂不支持」。
