@@ -53,7 +53,7 @@ package api
 //	  bool hide_group_members = 30;
 //	  int64 field31 = 31; // 未知，跳过
 //	  bool auto_delete_message = 32;                  // 跳过
-//	  bool deny_members_upload_to_group_disk = 33;    // 跳过
+//	  bool deny_members_upload_to_group_disk = 33;    // 禁止群成员上传群云盘
 //	  string ban_reason = 34;
 //	}
 //	message ListMemberRequest {
@@ -143,6 +143,7 @@ const (
 	groupDataMyGroupNicknameField   = 28
 	groupDataGroupCodeField         = 29
 	groupDataHideGroupMembersField  = 30
+	groupDataDenyUploadToDiskField  = 33 // proto: deny_members_upload_to_group_disk
 	groupDataBanReasonField         = 34
 )
 
@@ -390,6 +391,10 @@ func decodeGroupData(b []byte) (GroupInfo, error) {
 		case groupDataHideGroupMembersField:
 			if err := decodeGroupBoolField(num, typ, &b, &info.HideGroupMembers); err != nil {
 				return info, fmt.Errorf("hide_group_members: %w", err)
+			}
+		case groupDataDenyUploadToDiskField:
+			if err := decodeGroupBoolField(num, typ, &b, &info.DenyMembersUploadToGroupDisk); err != nil {
+				return info, fmt.Errorf("deny_members_upload_to_group_disk: %w", err)
 			}
 		case groupDataBanReasonField:
 			if err := decodeStringField(num, typ, &b, &info.BanReason); err != nil {
