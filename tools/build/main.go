@@ -29,7 +29,7 @@ const appName = "neoyunhu"
 // release tag. It must stay in sync with internal/tui/version.go (enforced by
 // TestDevBaseVersionMatchesTUI); after publishing vX.Y.Z bump it to the next
 // planned development version.
-const devBaseVersion = "0.1.0-dev"
+const devBaseVersion = "0.2.0-dev"
 
 // options holds the command line configuration.
 type options struct {
@@ -275,10 +275,11 @@ func collectMeta(requestedVersion, goBin string) (*buildMeta, error) {
 	requestedVersion = strings.TrimSpace(requestedVersion)
 	version := requestedVersion
 	if version == "" {
-		if out, err := exec.Command("git", "describe", "--tags", "--always", "--dirty").Output(); err == nil {
+		// Only a tag exactly at HEAD is a release version. Between tags use the
+		// development base version plus the commit: git describe's
+		// "v0.1.0-1-gabc1234" form is a distance marker, not a version number.
+		if out, err := exec.Command("git", "describe", "--tags", "--exact-match", "HEAD").Output(); err == nil {
 			candidate := strings.TrimSpace(string(out))
-			// Only a real tag is used as the version; a bare commit hash means
-			// the repository has no tags yet.
 			if candidate != "" && isVersionTag(candidate) {
 				version = strings.TrimPrefix(candidate, "v")
 			}
