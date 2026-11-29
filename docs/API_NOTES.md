@@ -243,6 +243,7 @@ message Status { int64 request_id = 1; int32 code = 2; string msg = 3; }
 
 ## 消息操作
 
+- **系统提示消息**：`content_type=9`（proto 枚举 `tip`）用于「已将 X 添加为群管理员」「上传了群文件」等群事件。这类消息没有发送者，官方客户端居中显示；TUI 按居中提示渲染，不再显示「未知用户」表头。
 - **转发** `POST /v1/msg/msg-forward` JSON `{"msgId":..,"chatType":<原会话类型>,"receive":[{"chatId":..,"chatType":..}]}`。
 - **聊天记录搜索** `POST /v1/search/chat-search` JSON `{"word":..,"chatId":..,"chatType":..,"type":"all","size":30,"time":<上限时间戳>,"direction":1}`；响应 `data.list[]`（id/sequence/name/avatarUrl/content/type/time/timeText）。
 - **群聊首页搜索** `POST /v1/search/home-search` JSON `{"word":..}`，`data.list` 按标题分组（用户/好友/群/机器人）。当前 TUI 未使用。

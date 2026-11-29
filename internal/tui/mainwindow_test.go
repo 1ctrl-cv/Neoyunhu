@@ -5,7 +5,37 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"neoyunhu/internal/api"
 )
+
+// TestSystemTipMessageIsCenteredWithoutSender checks that content_type=9
+// messages ("已将X添加为群管理员" etc.) render as centered system notices instead
+// of regular messages with a "未知用户" header.
+func TestSystemTipMessageIsCenteredWithoutSender(t *testing.T) {
+	ts := newTestServer(t)
+	app, _ := newTestApp(t, ts)
+	loginToChat(t, app)
+	conv := app.chat.selectedConv()
+	if conv == nil {
+		t.Fatal("no conversation selected")
+	}
+	app.chat.messages[conv.ChatID] = append(app.chat.messages[conv.ChatID], api.Message{
+		MsgID:       "tip-1",
+		ContentType: api.ContentTypeTip,
+		Content:     api.MessageContent{Text: `已将"小明"添加为群管理员`},
+		TimestampMs: 1700000000000,
+	})
+	app.chat.invalidateMessageLines()
+
+	view := app.View()
+	if !strings.Contains(view, `已将"小明"添加为群管理员`) {
+		t.Fatalf("system tip text missing:\n%s", view)
+	}
+	if strings.Contains(view, "未知用户") {
+		t.Fatalf("system tip rendered as a regular message with an unknown sender:\n%s", view)
+	}
+}
 
 // loginToChat logs in and returns the app positioned in the chat window with
 // the conversation list and the first conversation's history loaded.

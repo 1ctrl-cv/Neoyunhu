@@ -455,6 +455,17 @@ func TestDismissNotification(t *testing.T) {
 // ---------------------------------------------------------------------------
 // preview helpers
 
+// TestMessageTipPreview checks the preview of content_type=9 system tips.
+func TestMessageTipPreview(t *testing.T) {
+	tip := Message{ContentType: ContentTypeTip, Content: MessageContent{Text: "已将小明添加为群管理员"}}
+	if got := tip.Preview(); got != "已将小明添加为群管理员" {
+		t.Fatalf("tip preview = %q", got)
+	}
+	if got := (Message{ContentType: ContentTypeTip}).Preview(); got != "[系统提示]" {
+		t.Fatalf("empty tip preview = %q", got)
+	}
+}
+
 func TestConversationPreviewPayloads(t *testing.T) {
 	cases := []struct {
 		raw  string

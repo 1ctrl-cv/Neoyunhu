@@ -2230,6 +2230,25 @@ func (m mainWindowModel) buildMessageLines(conv *api.Conversation, width int) ([
 			continue
 		}
 
+		if msg.ContentType == api.ContentTypeTip {
+			// 系统提示（设置管理员、上传群文件等）没有发送者，按官方客户端
+			// 的样式居中显示，不要渲染成带“未知用户”表头的普通消息。
+			tipText := strings.TrimSpace(msg.Content.Text)
+			if tipText == "" {
+				tipText = strings.TrimSpace(msg.Content.Tip)
+			}
+			if tipText == "" {
+				tipText = "系统提示"
+			}
+			for _, line := range wrapText(tipText, maxInt(8, contentWidth-4)) {
+				centered := lipgloss.PlaceHorizontal(contentWidth, lipgloss.Center,
+					messageTipStyle.Render(line))
+				lines = append(lines, prefix+padLine(centered, contentWidth))
+			}
+			lines = append(lines, padLine("", width))
+			continue
+		}
+
 		header := fmt.Sprintf("%s  %s", truncate(name, 16), formatClock(msg.TimestampMs))
 		if msg.Edited {
 			header += " (已编辑)"
