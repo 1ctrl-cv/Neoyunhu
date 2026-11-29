@@ -1,8 +1,8 @@
-[![CI, Release & Notify](https://github.com/1ctrl-cv/Neoyunhu/actions/workflows/ci-notify.yml/badge.svg)](https://github.com/1ctrl-cv/Neoyunhu/actions/workflows/ci-notify.yml)
-
 # Neoyunhu
 
-Neoyunhu（代码标识 `neoyunhu`）是一个用 Go + [Bubble Tea](https://github.com/charmbracelet/bubbletea) 编写的云湖（Yunhu）社交平台命令行客户端，支持 **Windows**、**macOS** 与 **Linux**。
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness) [![CI, Release & Notify](https://github.com/1ctrl-cv/Neoyunhu/actions/workflows/ci-notify.yml/badge.svg)](https://github.com/1ctrl-cv/Neoyunhu/actions/workflows/ci-notify.yml)
+
+Neoyunhu 是一个用 Go + [Bubble Tea](https://github.com/charmbracelet/bubbletea) 编写的云湖（Yunhu）社交平台命令行客户端，支持 **Windows**、**macOS** 与 **Linux**。
 当前版本已实现**登录**、**主窗口（会话列表 + 消息历史 + 发送文本 + WebSocket 实时消息）**、**通讯录**、**社区（发文章/编辑/删除、点赞/收藏/评论/楼中楼）**与**个人页面**。
 
 > 本项目是非官方客户端，API 依据公开文档仓库 [`yhchatAPI`](../yhchatAPI) 实现，仅供学习交流。
@@ -249,27 +249,3 @@ Copyright (C) 2026 1ctrl-cv
 SPDX-License-Identifier: GPL-3.0-only
 
 项目使用的第三方 Go 模块见 [`go.mod`](go.mod)，其许可证文件随依赖保留在 `vendor/` 目录。
-
-[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
