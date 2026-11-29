@@ -96,6 +96,18 @@ type mainWindowModel struct {
 	groupTotal          int
 	groupPage           int
 	groupInfoMenuIndex  int
+	groupMsgTypes       []int32
+	groupMsgTypeIndex   int
+	groupAdvancedIndex  int
+	groupBots           []api.GroupBot
+	groupBotIndex       int
+	groupBotPermsBotID  string
+	groupBotPerms       api.GroupBotPermissions
+	groupBotPermsIndex  int
+	groupInstructions   []api.GroupInstruction
+	groupInstrIndex     int
+	groupConfirmKind    groupConfirmKind
+	groupConfirmReturn  chatOverlay
 	userProfile         *api.UserProfile
 	drafts              map[string]string
 	draftChatID         string
@@ -435,6 +447,9 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 
 	case forwardDoneMsg, searchDoneMsg, groupInfoLoadedMsg, userProfileLoadedMsg, imageSentMsg:
 		return m.handleOverlayMessage(msg)
+
+	case groupBotsLoadedMsg, groupBotPermsLoadedMsg, groupInstructionsLoadedMsg, groupActionDoneMsg:
+		return m.handleGroupOverlayMessage(msg)
 
 	case mediaCachedMsg:
 		if msg.err != nil {
