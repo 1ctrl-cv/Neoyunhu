@@ -130,7 +130,7 @@ Windows 老版 Console Host（conhost.exe）与普通终端行为不同，以下
 ## CI（GitHub Actions）
 
 - 工作流 [`.github/workflows/ci-notify.yml`](.github/workflows/ci-notify.yml)，通知脚本 [`.github/workflows/ci-notify.sh`](.github/workflows/ci-notify.sh)。
-- 触发：push 到 `main` / `master`、`v*.*.*` tag、PR、手动 `workflow_dispatch`。分支 push 成功/失败会推送云湖 **Snapshot** 通知；tag 构建发布 Release（12 个常规产物 + 3 个 Win7 兼容产物 + `SHA256SUMS`）并推送 **Release** 通知；PR 只跑检查与构建、不发通知。
+- 触发：push 到 `main` / `master`、`v*.*.*` tag、PR、手动 `workflow_dispatch`。分支 push 成功/失败会推送云湖 **Snapshot** 通知（「最近提交」最多 5 条，且不追加「以及另外 N 条提交」提示）；tag 构建发布 Release（12 个常规产物 + 3 个 Win7 兼容产物 + `SHA256SUMS`）并推送 **Release** 通知；PR 只跑检查与构建、不发通知。
 - Release 需要仓库 Secrets：`YHCHAT_BOT_TOKEN`、`YHCHAT_RECV_ID`、`YHCHAT_RECV_TYPE`（`user` / `group`）；未配置时通知步骤直接跳过，不影响发布。
 - 所有 `run:` 步骤显式使用 `shell: bash`：GitHub 默认 shell 是 `bash -e`（不带 `pipefail`），`cmd | tee log` 会把失败退出码吞成 0。
 - `go test` 在 Linux 上用 `-race -covermode=atomic`；提交前在本地能跑 `-race` 时尽量先跑。
