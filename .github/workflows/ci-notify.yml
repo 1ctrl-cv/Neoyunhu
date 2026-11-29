@@ -125,15 +125,34 @@ jobs:
             -X ${MODULE}/internal/tui.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
           for target in windows/386 windows/amd64 windows/arm64; do
-            GOOS="${target%/*}"
-            GOARCH="${target#*/}"
-            output="dist/neoyunhu-windows7-${GOARCH}.exe"
-            echo "构建 Win7 兼容产物: ${output}"
-            "$GOROOT/bin/go" build \
+            target_os="${target%/*}"
+            target_arch="${target#*/}"
+            output="dist/neoyunhu-windows7-${target_arch}.exe"
+            echo "构建 Win7 兼容产物: ${output} (GOOS=${target_os} GOARCH=${target_arch})"
+            # GOOS/GOARCH 必须作为环境变量传给 go build（或先 export），否则
+            # go 会按宿主机 linux/amd64 编译，产物是 ELF 却仍叫 .exe。
+            GOOS="$target_os" GOARCH="$target_arch" "$GOROOT/bin/go" build \
               -trimpath -buildvcs=false -mod=vendor \
               -ldflags "$LDFLAGS" \
               -o "$output" .
           done 2>&1 | tee build_error.log
+
+      - name: Validate Windows executables
+        run: |
+          # 所有 .exe 必须是 PE 文件（以 MZ 开头），防止交叉编译环境变量失效时
+          # 把 Linux ELF 当 Windows 产物发布出去。
+          failed=0
+          for f in dist/neoyunhu-windows*.exe; do
+            magic="$(head -c 2 "$f" | od -An -tx1 | tr -d ' \n')"
+            if [ "$magic" != "4d5a" ]; then
+              echo "不是 Windows PE 文件: $f (magic=${magic:-<空>})" >&2
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+          echo "所有 Windows 产物均为 PE 文件"
 
       - name: Compute SHA-256 checksums
         run: |

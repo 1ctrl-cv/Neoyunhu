@@ -134,7 +134,7 @@ Windows 老版 Console Host（conhost.exe）与普通终端行为不同，以下
 - Release 需要仓库 Secrets：`YHCHAT_BOT_TOKEN`、`YHCHAT_RECV_ID`、`YHCHAT_RECV_TYPE`（`user` / `group`）；未配置时通知步骤直接跳过，不影响发布。
 - 所有 `run:` 步骤显式使用 `shell: bash`：GitHub 默认 shell 是 `bash -e`（不带 `pipefail`），`cmd | tee log` 会把失败退出码吞成 0。
 - `go test` 在 Linux 上用 `-race -covermode=atomic`；提交前在本地能跑 `-race` 时尽量先跑。
-- Win7 兼容产物由 [go-legacy-win7](https://github.com/thongtech/go-legacy-win7) 构建：工具链版本与 SHA-256 固定在工作流里，升级 Go 时两处一起改，不要去掉 `GOTOOLCHAIN=local` 与校验；解压后需先定位 GOROOT 再调用 `$GOROOT/bin/go`。
+- Win7 兼容产物由 [go-legacy-win7](https://github.com/thongtech/go-legacy-win7) 构建：工具链版本与 SHA-256 固定在工作流里，升级 Go 时两处一起改，不要去掉 `GOTOOLCHAIN=local` 与校验；解压后需先定位 GOROOT 再调用 `$GOROOT/bin/go`。调用 `go build` 时必须把 `GOOS`/`GOARCH` 作为环境变量传给命令（只赋给 shell 变量不会生效，否则会按宿主 linux/amd64 编译出 ELF 却命名为 `.exe`）；`Validate Windows executables` 步骤会用 MZ 魔数校验所有 `.exe`，不是 PE 就直接失败。
 
 ## 参考
 
