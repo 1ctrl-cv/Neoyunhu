@@ -95,6 +95,7 @@ type mainWindowModel struct {
 	groupMembers        []api.GroupMember
 	groupTotal          int
 	groupPage           int
+	groupInfoMenuIndex  int
 	userProfile         *api.UserProfile
 	drafts              map[string]string
 	draftChatID         string

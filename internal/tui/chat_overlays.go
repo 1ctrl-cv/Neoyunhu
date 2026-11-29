@@ -23,8 +23,16 @@ const (
 	overlayForward
 	overlaySearch
 	overlayGroupInfo
+	overlayGroupMembers
 	overlayUserProfile
 	overlayImageSend
+)
+
+// Entries of the first-level group info menu. The member list is intentionally
+// a second-level page (overlayGroupMembers).
+const (
+	groupInfoMenuMembers = iota
+	groupInfoMenuItems
 )
 
 // Messages produced by overlay commands.
@@ -78,17 +86,14 @@ func searchMessagesCommand(client *api.Client, token, chatID string, chatType ap
 	}
 }
 
-// loadGroupCommand fetches group info plus the first member page.
+// loadGroupCommand fetches group info for the first (menu) page of the group
+// overlay; members are loaded lazily when the member list page is opened.
 func loadGroupCommand(client *api.Client, token, groupID string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
 		defer cancel()
 		info, err := client.GroupInfo(ctx, token, groupID)
-		if err != nil {
-			return groupInfoLoadedMsg{err: err}
-		}
-		members, total, memberErr := client.GroupMembers(ctx, token, groupID, 1, 50, "")
-		return groupInfoLoadedMsg{info: info, members: members, total: total, page: 1, err: memberErr}
+		return groupInfoLoadedMsg{info: info, err: err}
 	}
 }
 
@@ -218,9 +223,11 @@ func (m mainWindowModel) handleOverlayMessage(msg tea.Msg) (mainWindowModel, tea
 			m.groupInfo = msg.info
 			// The real list-member response reports total=0; fall back to the
 			// group headcount from group info so paging/counts still work.
-			if msg.total <= 0 && m.groupTotal <= 0 && msg.info.Headcount > 0 {
-				m.groupTotal = int(msg.info.Headcount)
-			}
+			m.groupTotal = int(msg.info.Headcount)
+			m.groupMembers = nil
+			m.groupPage = 0
+			m.groupInfoMenuIndex = 0
+			return m, m.applyOverlayInputFocus()
 		}
 		if msg.total > 0 {
 			m.groupTotal = msg.total
@@ -348,39 +355,30 @@ func (m mainWindowModel) handleOverlayKey(msg tea.KeyMsg) (mainWindowModel, tea.
 		return m, cmd
 
 	case overlayGroupInfo:
+		// First level: group details plus a menu. The member list lives on a
+		// second-level page so long member lists do not bury the group info.
 		switch key {
 		case "esc":
 			return m, m.closeOverlay()
 		case "up":
-			if m.overlayIndex > 0 {
-				m.overlayIndex--
+			if m.groupInfoMenuIndex > 0 {
+				m.groupInfoMenuIndex--
 			}
 			return m, nil
 		case "down":
-			if m.overlayIndex < len(m.groupMembers)-1 {
-				m.overlayIndex++
+			if m.groupInfoMenuIndex < groupInfoMenuItems-1 {
+				m.groupInfoMenuIndex++
 			}
 			return m, nil
-		case "pgup":
-			if m.groupInfo == nil {
+		case "enter":
+			if m.groupInfoMenuIndex != groupInfoMenuMembers || m.groupInfo == nil {
 				return m, nil
 			}
-			if m.groupPage > 1 {
-				m.overlayLoading = true
-				return m, loadGroupPageCommand(m.client, m.token, m.groupInfo.GroupID, m.groupPage-1)
-			}
-			return m, nil
-		case "pgdown":
-			if m.groupInfo == nil {
-				return m, nil
-			}
-			hasMore := m.groupPage*50 < m.groupTotal ||
-				(m.groupTotal <= 0 && len(m.groupMembers) == 50)
-			if hasMore {
-				m.overlayLoading = true
-				return m, loadGroupPageCommand(m.client, m.token, m.groupInfo.GroupID, m.groupPage+1)
-			}
-			return m, nil
+			m.overlay = overlayGroupMembers
+			m.overlayIndex = 0
+			m.overlayErr = ""
+			m.overlayLoading = true
+			return m, loadGroupPageCommand(m.client, m.token, m.groupInfo.GroupID, 1)
 		case "r":
 			// Loading/retrying is allowed before groupInfo arrives; use the
 			// selected conversation id instead of dereferencing a nil group.
@@ -395,6 +393,54 @@ func (m mainWindowModel) handleOverlayKey(msg tea.KeyMsg) (mainWindowModel, tea.
 			}
 			m.overlayLoading = true
 			return m, loadGroupCommand(m.client, m.token, groupID)
+		}
+		return m, nil
+
+	case overlayGroupMembers:
+		switch key {
+		case "esc":
+			// Back to the group info menu instead of leaving the overlay.
+			m.overlay = overlayGroupInfo
+			m.overlayLoading = false
+			m.overlayErr = ""
+			return m, nil
+		case "up":
+			if m.overlayIndex > 0 {
+				m.overlayIndex--
+			}
+			return m, nil
+		case "down":
+			if m.overlayIndex < len(m.groupMembers)-1 {
+				m.overlayIndex++
+			}
+			return m, nil
+		case "pgup":
+			if m.groupInfo == nil || m.groupPage <= 1 {
+				return m, nil
+			}
+			m.overlayLoading = true
+			return m, loadGroupPageCommand(m.client, m.token, m.groupInfo.GroupID, m.groupPage-1)
+		case "pgdown":
+			if m.groupInfo == nil {
+				return m, nil
+			}
+			hasMore := m.groupPage*50 < m.groupTotal ||
+				(m.groupTotal <= 0 && len(m.groupMembers) == 50)
+			if hasMore {
+				m.overlayLoading = true
+				return m, loadGroupPageCommand(m.client, m.token, m.groupInfo.GroupID, m.groupPage+1)
+			}
+			return m, nil
+		case "r":
+			if m.groupInfo == nil {
+				return m, nil
+			}
+			page := m.groupPage
+			if page < 1 {
+				page = 1
+			}
+			m.overlayLoading = true
+			return m, loadGroupPageCommand(m.client, m.token, m.groupInfo.GroupID, page)
 		}
 		return m, nil
 
@@ -419,6 +465,8 @@ func (m mainWindowModel) handleOverlayMouse(msg tea.MouseMsg) (mainWindowModel, 
 		case overlaySearch:
 			m.overlayIndex = clamp(m.overlayIndex+delta, 0, maxInt(0, len(m.searchResults)-1))
 		case overlayGroupInfo:
+			m.groupInfoMenuIndex = clamp(m.groupInfoMenuIndex+delta, 0, groupInfoMenuItems-1)
+		case overlayGroupMembers:
 			m.overlayIndex = clamp(m.overlayIndex+delta, 0, maxInt(0, len(m.groupMembers)-1))
 		}
 		return m, nil
@@ -448,6 +496,10 @@ func (m mainWindowModel) handleOverlayMouse(msg tea.MouseMsg) (mainWindowModel, 
 			m.overlayIndex = index
 		}
 	case overlayGroupInfo:
+		if index := offset + row; index >= 0 && index < groupInfoMenuItems {
+			m.groupInfoMenuIndex = index
+		}
+	case overlayGroupMembers:
 		if index := offset + row; index >= 0 && index < len(m.groupMembers) {
 			m.overlayIndex = index
 		}
@@ -472,6 +524,10 @@ func (m mainWindowModel) overlayListLayout(bodyH int) (top, offset, visible int)
 	case overlayGroupInfo:
 		top = m.groupInfoHeaderLines()
 		visible = maxInt(1, bodyH-2-top)
+		offset = clamp(m.groupInfoMenuIndex-visible+1, 0, maxInt(0, groupInfoMenuItems-visible))
+	case overlayGroupMembers:
+		top = m.groupMembersHeaderLines()
+		visible = maxInt(1, bodyH-2-top)
 		offset = clamp(m.overlayIndex-visible+1, 0, maxInt(0, len(m.groupMembers)-visible))
 	default:
 		return bodyH, 0, 0
@@ -479,13 +535,13 @@ func (m mainWindowModel) overlayListLayout(bodyH int) (top, offset, visible int)
 	return top, offset, visible
 }
 
-// groupInfoHeaderLines counts the non-member rows rendered above the group
-// member list (title, group number, owner, optional details, blank, heading).
+// groupInfoHeaderLines counts the non-menu rows rendered above the first-level
+// group menu (title, group number, owner, optional details, blank, heading).
 func (m mainWindowModel) groupInfoHeaderLines() int {
 	if m.groupInfo == nil {
 		return 2 // title + loading hint
 	}
-	lines := 5 // title, group number, owner, blank, members heading
+	lines := 5 // title, group number, owner, blank, menu heading
 	if m.groupInfo.Introduction != "" {
 		lines++
 	}
@@ -496,6 +552,12 @@ func (m mainWindowModel) groupInfoHeaderLines() int {
 		lines++
 	}
 	return lines
+}
+
+// groupMembersHeaderLines counts the rows above the second-level member list
+// (page title + group/member count line).
+func (m mainWindowModel) groupMembersHeaderLines() int {
+	return 2
 }
 
 // isRightClick reports whether the event is a right-button press.
@@ -546,6 +608,7 @@ func (m mainWindowModel) openInfoOverlay() (mainWindowModel, tea.Cmd) {
 		m.groupMembers = nil
 		m.groupTotal = 0
 		m.groupPage = 0
+		m.groupInfoMenuIndex = 0
 		m.overlayIndex = 0
 		return m, loadGroupCommand(m.client, m.token, conv.ChatID)
 	}
@@ -590,6 +653,8 @@ func (m mainWindowModel) overlayTitle() string {
 		return "消息搜索"
 	case overlayGroupInfo:
 		return "群资料"
+	case overlayGroupMembers:
+		return "群成员"
 	case overlayUserProfile:
 		return "用户主页"
 	case overlayImageSend:
@@ -606,7 +671,9 @@ func (m mainWindowModel) overlayHints() string {
 	case overlaySearch:
 		return "输入关键词 · Enter 搜索 · ↑↓ 选择结果 · Esc 关闭"
 	case overlayGroupInfo:
-		return "↑↓ 选择成员 · PgUp/PgDn 翻页 · r 刷新 · Esc 返回 · 鼠标右键关闭"
+		return "↑↓ 选择菜单 · Enter 进入 · r 刷新群资料 · Esc 返回 · 鼠标右键关闭"
+	case overlayGroupMembers:
+		return "↑↓ 选择成员 · PgUp/PgDn 翻页 · r 刷新 · Esc 返回群资料 · 鼠标右键关闭"
 	case overlayUserProfile:
 		return "Esc 返回 · 鼠标右键关闭"
 	case overlayImageSend:
@@ -699,7 +766,29 @@ func (m mainWindowModel) overlayBody(bodyH, width int) []string {
 				add(errStyle.Render(" 当前已被禁言"))
 			}
 			add("")
-			add(hintStyle.Render(fmt.Sprintf(" 成员（%d）  第 %d 页", m.groupTotal, m.groupPage)))
+			add(hintStyle.Render(" 菜单"))
+			_, offset, visible := m.overlayListLayout(bodyH)
+			items := []string{groupMembersMenuLabel(m.groupTotal)}
+			for i := offset; i < len(items) && i < offset+visible; i++ {
+				marker := "  "
+				style := valueStyle
+				if i == m.groupInfoMenuIndex {
+					marker = lipgloss.NewStyle().Foreground(colorAccent).Render("▌ ")
+					style = convSelectedStyle
+				}
+				add(marker + style.Render(padLine(items[i], width-4)))
+			}
+		}
+		add(status)
+
+	case overlayGroupMembers:
+		if m.groupInfo == nil {
+			add(chatTitleStyle.Render(" 群成员"))
+			add(hintStyle.Render(" 正在加载群成员…"))
+		} else {
+			add(chatTitleStyle.Render(" 群成员"))
+			add(hintStyle.Render(fmt.Sprintf(" %s · 共 %d 人  第 %d 页",
+				truncate(m.groupInfo.Name, maxInt(8, width-24)), m.groupTotal, m.groupPage)))
 			_, offset, visible := m.overlayListLayout(bodyH)
 			for i := offset; i < len(m.groupMembers) && i < offset+visible; i++ {
 				member := m.groupMembers[i]
@@ -718,6 +807,9 @@ func (m mainWindowModel) overlayBody(bodyH, width int) []string {
 					label += "（禁言）"
 				}
 				add(marker + style.Render(padLine(label, width-4)))
+			}
+			if len(m.groupMembers) == 0 && !m.overlayLoading {
+				add(hintStyle.Render(" 暂无成员"))
 			}
 		}
 		add(status)
@@ -787,6 +879,14 @@ func (m mainWindowModel) selectedMessagePreview() string {
 		return ""
 	}
 	return message.Preview()
+}
+
+// groupMembersMenuLabel renders the first-level menu entry of the member list.
+func groupMembersMenuLabel(total int) string {
+	if total > 0 {
+		return fmt.Sprintf("群成员（%d）", total)
+	}
+	return "群成员"
 }
 
 // permissionLabel converts a permission level into a display label.

@@ -50,15 +50,16 @@ func TestOverlayMouseSelectsRenderedRow(t *testing.T) {
 		t.Fatalf("search selection = %d, want 1", app.chat.overlayIndex)
 	}
 
-	// Group info: members start after a variable header.
+	// Group members live on the second-level page; the list starts below the
+	// page title and count row.
 	sendKey(t, app, tea.KeyEsc)
-	app.chat.overlay = overlayGroupInfo
+	app.chat.overlay = overlayGroupMembers
 	app.chat.groupInfo = &api.GroupInfo{GroupID: "g-1", Name: "测试群"}
 	app.chat.groupMembers = []api.GroupMember{{Name: "A"}, {Name: "B"}, {Name: "C"}}
 	app.chat.overlayIndex = 0
-	header := app.chat.groupInfoHeaderLines()
+	header := app.chat.groupMembersHeaderLines()
 	clickBody(t, app, 10, header+1)
 	if app.chat.overlayIndex != 1 {
-		t.Fatalf("group selection = %d, want 1 (header %d)", app.chat.overlayIndex, header)
+		t.Fatalf("group member selection = %d, want 1 (header %d)", app.chat.overlayIndex, header)
 	}
 }
