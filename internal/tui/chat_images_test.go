@@ -37,11 +37,9 @@ func testImageMessage() api.Message {
 // TestChatInlineImageTextMode checks a loaded image replaces the [图片]
 // placeholder with half-block text output.
 func TestChatInlineImageTextMode(t *testing.T) {
-	img := testChatImage()
 	m := newMainWindowModel(nil, "", nil)
 	m.imageProtocol = config.ImageProtocolText
-	url := chatImageURL(testImageMessage())
-	m.chatImages[url] = img
+	m.chatImages[chatImageURL(testImageMessage())] = testChatImage()
 	lines := m.messageBodyLines(testImageMessage(), 40)
 	if len(lines) == 0 {
 		t.Fatal("no body lines")
@@ -53,49 +51,41 @@ func TestChatInlineImageTextMode(t *testing.T) {
 	}
 }
 
-// TestChatInlineImageSixelMode checks sixel mode emits a DCS sequence plus NUL
-// reserve rows.
-func TestChatInlineImageSixelMode(t *testing.T) {
-	img := testChatImage()
+// TestChatInlineImageIsAlwaysTextThumbnail checks that even with the sixel
+// protocol the scrolling message area never receives a DCS sequence: sixel
+// bitmaps cannot be repainted reliably there. Sixel is used by the full-screen
+// viewer opened with "b" instead.
+func TestChatInlineImageIsAlwaysTextThumbnail(t *testing.T) {
 	m := newMainWindowModel(nil, "", nil)
 	m.imageProtocol = config.ImageProtocolSixel
-	url := chatImageURL(testImageMessage())
-	m.chatImages[url] = img
+	m.chatImages[chatImageURL(testImageMessage())] = testChatImage()
 	lines := m.messageBodyLines(testImageMessage(), 40)
-	if len(lines) < 2 {
-		t.Fatalf("sixel body lines = %d, want >= 2", len(lines))
+	if len(lines) == 0 {
+		t.Fatal("no body lines")
 	}
-	if !strings.Contains(lines[0], "\x1bPq") || !strings.Contains(lines[0], "\x1b\\") {
-		t.Fatalf("first line is not sixel: %q", lines[0])
-	}
-	for _, line := range lines[1:] {
-		if line != imageReserveMarker {
-			t.Fatalf("reserve line = %q, want marker", line)
+	for _, line := range lines {
+		if strings.Contains(line, "\x1bP") || strings.Contains(line, imageReserveMarker) {
+			t.Fatalf("message area got graphics/placeholder line under sixel protocol: %q", line)
 		}
 	}
 }
 
-// TestChatSixelImageReachesFrame checks the reserve marker and DCS sequence
-// survive the column/frame composition (they must not be padded over).
-func TestChatSixelImageReachesFrame(t *testing.T) {
+// TestChatImageThumbnailsStayOutOfFrameGraphics checks the composed message
+// lines contain no sixel DCS sequences (which would be emitted inside the
+// scrolling frame and corrupt it).
+func TestChatImageThumbnailsStayOutOfFrameGraphics(t *testing.T) {
 	m := newMainWindowModel(nil, "", nil)
 	m.imageProtocol = config.ImageProtocolSixel
-	url := chatImageURL(testImageMessage())
-	m.chatImages[url] = testChatImage()
+	m.chatImages[chatImageURL(testImageMessage())] = testChatImage()
 	m.messages["c1"] = []api.Message{testImageMessage()}
+	m.conversations = []api.Conversation{{ChatID: "c1", ChatType: 2, Name: "测试群"}}
+	m.filtered = m.conversations
 	m.selectedMsg = 0
-	conv := api.Conversation{ChatID: "c1", ChatType: 2, Name: "测试群"}
-	m.conversations = []api.Conversation{conv}
-	m.filtered = []api.Conversation{conv}
-	m.imageProtocol = config.ImageProtocolSixel
 	m.msgFollow = true
 	m.resize(120, 40)
-	lines := m.messageLines()
-	joined := strings.Join(lines, "\n")
-	if !strings.Contains(joined, "\x1bPq") {
-		t.Fatalf("sixel sequence missing from message lines")
-	}
-	if !strings.Contains(joined, imageReserveMarker) {
-		t.Fatalf("reserve marker missing from message lines")
+	for _, line := range m.messageLines() {
+		if strings.Contains(line, "\x1bP") {
+			t.Fatalf("sixel sequence leaked into the message frame: %q", line)
+		}
 	}
 }

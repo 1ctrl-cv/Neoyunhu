@@ -469,6 +469,12 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 	case groupBotsLoadedMsg, groupBotPermsLoadedMsg, groupInstructionsLoadedMsg, groupActionDoneMsg:
 		return m.handleGroupOverlayMessage(msg)
 
+	case imageViewDoneMsg:
+		if msg.err != nil {
+			m.errText = "打开图片失败: " + api.FriendlyMessage(msg.err)
+		}
+		return m, nil
+
 	case chatImageLoadedMsg:
 		if msg.url == "" {
 			return m, nil
@@ -726,6 +732,8 @@ func (m mainWindowModel) handleMessagesKey(key string) (mainWindowModel, tea.Cmd
 		if message := m.selectedMessage(); message != nil {
 			return m, cacheMediaCommand(*message)
 		}
+	case "b":
+		return m.openImageViewer()
 	case "x":
 		return m.recallSelectedMessage()
 	case "esc", "left":
@@ -738,6 +746,25 @@ func (m mainWindowModel) handleMessagesKey(key string) (mainWindowModel, tea.Cmd
 		}
 	}
 	return m, nil
+}
+
+// openImageViewer opens the selected image message in the full-screen viewer.
+func (m mainWindowModel) openImageViewer() (mainWindowModel, tea.Cmd) {
+	message := m.selectedMessage()
+	if message == nil || message.ContentType != 2 {
+		m.errText = "请选择一条图片消息"
+		return m, nil
+	}
+	img, loaded := m.chatImageLoaded(chatImageURL(*message))
+	if !loaded {
+		m.errText = "图片还在加载，请稍候再按 b"
+		return m, nil
+	}
+	if img == nil {
+		m.errText = "图片加载失败，按 r 重新加载会话后可重试"
+		return m, nil
+	}
+	return m, viewImageCommand(img, m.imageProtocol, m.width, m.height)
 }
 
 // quoteSelectedMessage starts a quoted reply to the highlighted message.
@@ -2573,7 +2600,7 @@ func (m mainWindowModel) viewHints() string {
 	case focusConversations:
 		return "↑↓ 选择会话 · Enter 打开 · / 搜索 · r 刷新会话 · Tab 切换焦点"
 	case focusMessages:
-		return "↑↓选·PgUp/Dn滚动·v文章·q引用·f转发·s搜索·i资料·p图·o缓存·x撤回·Esc返回·Tab 切换焦点"
+		return "↑↓选·PgUp/Dn滚动·v文章·q引用·f转发·s搜索·i资料·p图·b大图·o缓存·x撤回·Esc返回·Tab 切换焦点"
 	default:
 		return "输入消息 · Enter 发送 · Esc 到消息列表 · Tab 切换焦点 · Ctrl+C 退出"
 	}

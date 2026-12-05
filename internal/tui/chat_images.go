@@ -15,9 +15,7 @@ import (
 	"neoyunhu/internal/api"
 	"neoyunhu/internal/cache"
 	"neoyunhu/internal/captchaimg"
-	"neoyunhu/internal/config"
 	"neoyunhu/internal/logging"
-	"neoyunhu/internal/sixel"
 )
 
 // chatImageMaxRows caps how many terminal rows an inline image may occupy.
@@ -157,6 +155,11 @@ func downscaleChatImage(img image.Image, maxDim int) image.Image {
 
 // chatImageBodyLines renders an image message body once the image is loaded.
 // ok is false when the image is not available (yet).
+//
+// Inline thumbnails always use the ANSI half-block renderer: a sixel image
+// emitted inside the scrolling message area cannot be repainted reliably (the
+// bitmap does not scroll with the text and can be clipped by the input box), so
+// sixel is reserved for the full-screen viewer opened with "b".
 func (m mainWindowModel) chatImageBodyLines(msg api.Message, width int) ([]string, bool) {
 	url := chatImageURL(msg)
 	if url == "" {
@@ -165,11 +168,6 @@ func (m mainWindowModel) chatImageBodyLines(msg api.Message, width int) ([]strin
 	img, loaded := m.chatImageLoaded(url)
 	if !loaded || img == nil {
 		return nil, false
-	}
-	if m.imageProtocol == config.ImageProtocolSixel {
-		if lines, ok := m.sixelChatImageLines(img, width); ok {
-			return lines, true
-		}
 	}
 	rendered := captchaimg.Render(img, captchaimg.Options{
 		MaxCols: maxInt(16, width),
@@ -180,21 +178,4 @@ func (m mainWindowModel) chatImageBodyLines(msg api.Message, width int) ([]strin
 		return nil, false
 	}
 	return strings.Split(rendered, "\n"), true
-}
-
-// sixelChatImageLines encodes img as sixel and reserves the rows the image
-// covers with imageReserveMarker lines.
-func (m mainWindowModel) sixelChatImageLines(img image.Image, width int) ([]string, bool) {
-	seq, _, rows, err := sixel.Encode(img, sixel.Options{
-		MaxCols: maxInt(16, width),
-		MaxRows: chatImageMaxRows,
-	})
-	if err != nil || seq == "" {
-		return nil, false
-	}
-	lines := []string{"\x1b7" + seq + "\x1b8"}
-	for i := 1; i < maxInt(1, rows); i++ {
-		lines = append(lines, imageReserveMarker)
-	}
-	return lines, true
 }
