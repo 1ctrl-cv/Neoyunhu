@@ -162,8 +162,15 @@ func screenChromeAligned(width, height int, headerLeft, headerRight string, body
 	for _, line := range flat {
 		if strings.Contains(line, "\x1bP") {
 			// Sixel graphics line: the DCS sequence paints the image where the
-			// cursor currently is. Do not add horizontal chrome or trailing
-			// padding around it (that would draw spaces over the image).
+			// cursor currently is. Keep the frame's left padding so the columns
+			// stay aligned, but add no trailing padding (that would draw spaces
+			// over the image).
+			lines = append(lines, strings.Repeat(" ", padX)+line)
+			continue
+		}
+		if strings.Contains(line, imageReserveMarker) {
+			// Rows covered by an inline image: the renderer writes nothing at
+			// all for them, leaving the pixels untouched.
 			lines = append(lines, line)
 			continue
 		}

@@ -230,6 +230,18 @@ func (r *standardRenderer) flush() {
 
 		line := newLines[i]
 
+		// Local patch: rows covered by an inline image carry a NUL reserve
+		// marker. Write only the prefix before the marker (the layout's left
+		// columns) and then move to the next line, so the chat cells under the
+		// image stay untouched.
+		if marker := strings.IndexByte(line, 0); marker >= 0 {
+			_, _ = buf.WriteString(line[:marker])
+			if i < len(newLines)-1 {
+				_, _ = buf.WriteString("\r\n")
+			}
+			continue
+		}
+
 		// Local patch: sixel graphics are embedded as DCS sequences. Their
 		// printed width is zero but they paint pixels, so truncating the line or
 		// appending an erase-to-right sequence here would corrupt the image

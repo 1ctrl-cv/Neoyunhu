@@ -93,8 +93,9 @@ vendor/                      依赖（提交进仓库，用于离线构建）
 ### Sixel 图片显示
 
 - 首次启动（配置里没有 `imageProtocol`）会先问用户选**纯文本**还是 **Sixel**；选择写入 `~/.neoyunhu/config.json` 的 `imageProtocol`（`text` / `sixel`）。默认纯文本始终可用，不要求终端支持 sixel。
-- `internal/sixel` 是纯 Go 编码器（6x6x6 调色板 + RLE）。验证码在 sixel 模式下返回带 DCS（`ESC P ... ESC \`）的行，并用 `ESC 7`/`ESC 8` 保存/恢复光标，后面补占位空行让表单排到图片下方。
-- DCS 行不能被当作普通文本处理：`padLine` 和 `screenChrome` 都会跳过含 `ESC P` 的行；另外 `vendor/github.com/charmbracelet/bubbletea/standard_renderer.go` 有本地补丁，对含 DCS 的行不做宽度截断、也不追加 erase-to-right（否则图片会被截断/擦掉）。`go mod vendor` 会覆盖该补丁，升级 Bubble Tea 时要重新应用。
+- `internal/sixel` 是纯 Go 编码器（6x6x6 调色板 + RLE）。验证码和聊天图片消息在 sixel 模式下返回带 DCS（`ESC P ... ESC \`）的行，并用 `ESC 7`/`ESC 8` 保存/恢复光标；聊天图片用 NUL 占位行（`imageReserveMarker`）覆盖图片占用的行。
+- 聊天图片异步加载：`internal/tui/chat_images.go` 用媒体缓存下载/解码并降采样，按 URL 缓存在 `chatImages`；消息加载和 WS 推送后会触发预取，加载完成递增 `msgVersion` 重绘。纯文本模式用 `captchaimg.Render` 画半块缩略图（最多 12 行）。
+- DCS 行不能被当作普通文本处理：`padLine` 和 `screenChrome` 都会跳过含 `ESC P` 的行（以及含 NUL 占位标记的行）；另外 `vendor/github.com/charmbracelet/bubbletea/standard_renderer.go` 有本地补丁：含 DCS 的行不做宽度截断、也不追加 erase-to-right，含 NUL 占位标记的行只写到标记之前（保住图片像素）。`go mod vendor` 会覆盖该补丁，升级 Bubble Tea 时要重新应用。
 - 纯文本模式的渲染路径（`captchaimg.Render`）和快照测试保持不变，sixel 只影响选择 sixel 的用户。
 
 ### Windows / Console Host 兼容

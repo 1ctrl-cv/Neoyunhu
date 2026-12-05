@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"strconv"
 	"strings"
 	"time"
@@ -80,6 +81,13 @@ type mainWindowModel struct {
 	// model by value, so a plain slice field would only update a copy).
 	renderCache *messageRenderCache
 	msgVersion  int
+
+	// Inline image messages: the chosen protocol (text / sixel), loaded
+	// images keyed by URL, and per-URL loading/failed state.
+	imageProtocol    string
+	chatImages       map[string]image.Image
+	chatImageLoading map[string]bool
+	chatImageFailed  map[string]bool
 
 	// Message operations (selection, quote, overlays, drafts).
 	overlay               chatOverlay
@@ -166,6 +174,10 @@ func newMainWindowModel(client *api.Client, token string, user *api.UserInfo) ma
 		spinner:      newSpinner(),
 		msgFollow:    true,
 		renderCache:  &messageRenderCache{},
+
+		chatImages:       map[string]image.Image{},
+		chatImageLoading: map[string]bool{},
+		chatImageFailed:  map[string]bool{},
 	}
 	return m
 }
@@ -322,8 +334,7 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 		m.loadingMessages = false
 		if msg.err != nil {
 			return m, m.handleErr(msg.err, "加载消息失败")
-		}
-		// The response may arrive after the user switched conversations. Only
+		} // The response may arrive after the user switched conversations. Only
 		// the cached history is updated unconditionally; view state (selection,
 		// follow mode, offsets) is reset only for the still-selected chat.
 		merged := mergeLoadedMessages(msg.messages, m.messages[msg.chatID])
@@ -341,7 +352,7 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 			}
 		}
 		// Opening a conversation marks it as read.
-		return m, m.markConversationRead(msg.chatID)
+		return m, tea.Batch(m.markConversationRead(msg.chatID), m.prefetchChatImagesCmd())
 
 	case olderMessagesLoadedMsg:
 		m.loadingOlder = false
@@ -385,7 +396,7 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 			m.msgOffset += delta
 		}
 		m.errText = ""
-		return m, nil
+		return m, m.prefetchChatImagesCmd()
 
 	case messageRecalledMsg:
 		if msg.err != nil {
@@ -455,6 +466,35 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 
 	case groupBotsLoadedMsg, groupBotPermsLoadedMsg, groupInstructionsLoadedMsg, groupActionDoneMsg:
 		return m.handleGroupOverlayMessage(msg)
+
+	case chatImageLoadedMsg:
+		if msg.url == "" {
+			return m, nil
+		}
+		delete(m.chatImageLoading, msg.url)
+		if msg.err != nil || msg.img == nil {
+			if m.chatImageFailed == nil {
+				m.chatImageFailed = map[string]bool{}
+			}
+			m.chatImageFailed[msg.url] = true
+			m.invalidateMessageLines()
+			return m, nil
+		}
+		if m.chatImages == nil {
+			m.chatImages = map[string]image.Image{}
+		}
+		m.chatImages[msg.url] = msg.img
+		delete(m.chatImageFailed, msg.url)
+		if len(m.chatImages) > 64 {
+			for url := range m.chatImages {
+				if url != msg.url {
+					delete(m.chatImages, url)
+					break
+				}
+			}
+		}
+		m.invalidateMessageLines()
+		return m, nil
 
 	case mediaCachedMsg:
 		if msg.err != nil {
@@ -1902,10 +1942,21 @@ func (m mainWindowModel) bodyLines(inner, bodyH int) []string {
 
 	lines := make([]string, 0, bodyH)
 	for i := 0; i < bodyH; i++ {
-		lines = append(lines,
-			padLine(sidebar[i], sidebarWidth)+" "+divider+" "+
-				padLine(conversation[i], convW)+" "+divider+" "+
-				padLine(chat[i], chatW))
+		chatCell := chat[i]
+		if chatCell == imageReserveMarker {
+			// Row covered by an inline sixel image: leave it untouched.
+			lines = append(lines, imageReserveMarker)
+			continue
+		}
+		left := padLine(sidebar[i], sidebarWidth) + " " + divider + " " +
+			padLine(conversation[i], convW) + " " + divider + " "
+		if strings.Contains(chatCell, "\x1bP") {
+			// Sixel image line: draw the image after the left columns, without
+			// padding the chat cells (padding would be printed over the image).
+			lines = append(lines, left+chatCell)
+			continue
+		}
+		lines = append(lines, left+padLine(chatCell, chatW))
 	}
 	return lines
 }
@@ -2273,6 +2324,14 @@ func (m mainWindowModel) buildMessageLines(conv *api.Conversation, width int) ([
 			lines = append(lines, prefix+padLine(lipgloss.PlaceHorizontal(contentWidth,
 				lipgloss.Right, messageOwnNameSt.Render(header)), contentWidth))
 			for _, line := range m.messageBodyLines(msg, textWidth) {
+				if line == imageReserveMarker {
+					lines = append(lines, imageReserveMarker)
+					continue
+				}
+				if strings.Contains(line, "\x1bP") {
+					lines = append(lines, prefix+line)
+					continue
+				}
 				body := lipgloss.PlaceHorizontal(contentWidth, lipgloss.Right,
 					messageOwnTextSt.Render(line))
 				lines = append(lines, prefix+padLine(body, contentWidth))
@@ -2280,6 +2339,14 @@ func (m mainWindowModel) buildMessageLines(conv *api.Conversation, width int) ([
 		} else {
 			lines = append(lines, prefix+padLine(messageNameStyle.Render(header), contentWidth))
 			for _, line := range m.messageBodyLines(msg, textWidth) {
+				if line == imageReserveMarker {
+					lines = append(lines, imageReserveMarker)
+					continue
+				}
+				if strings.Contains(line, "\x1bP") {
+					lines = append(lines, prefix+line)
+					continue
+				}
 				lines = append(lines, prefix+padLine(messageTextStyle.Render("  "+line), contentWidth))
 			}
 		}
@@ -2300,12 +2367,23 @@ func (m mainWindowModel) messageBodyLines(msg api.Message, width int) []string {
 	case api.ContentTypeText, 0:
 		lines = append(lines, wrapText(strings.TrimSpace(msg.Content.Text), width)...)
 	case 2: // image
+		if imgLines, ok := m.chatImageBodyLines(msg, width); ok {
+			lines = append(lines, imgLines...)
+			break
+		}
 		meta := "[图片]"
 		if msg.Content.Width > 0 && msg.Content.Height > 0 {
 			meta += fmt.Sprintf(" %dx%d", msg.Content.Width, msg.Content.Height)
 		}
 		if msg.Content.ImageURL != "" {
 			meta += " " + truncate(msg.Content.ImageURL, maxInt(8, width/2))
+		}
+		if url := chatImageURL(msg); url != "" {
+			if m.chatImageLoading[url] {
+				meta += " · 加载中…"
+			} else if m.chatImageFailed[url] {
+				meta += " · 加载失败"
+			}
 		}
 		lines = append(lines, meta)
 	case 3: // markdown

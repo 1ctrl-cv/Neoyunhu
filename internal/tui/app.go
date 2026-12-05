@@ -336,6 +336,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		var cmd tea.Cmd
 		a.chat, cmd = a.chat.handleWSEvent(msg.event)
+		cmd = tea.Batch(cmd, a.chat.prefetchChatImagesCmd())
 		if a.ws == nil {
 			return a, cmd
 		}
@@ -504,6 +505,7 @@ func (a *App) prepareHome(user *api.UserInfo, okText string) {
 func (a *App) startChat(user *api.UserInfo) tea.Cmd {
 	a.stopWS()
 	a.chat = newMainWindowModel(a.client, a.store.Data.Token, user).resize(a.width, a.height)
+	a.chat.imageProtocol = a.store.Data.ImageProtocol
 	a.screen = screenChat
 	var cmd tea.Cmd
 	a.chat, cmd = a.chat.init()

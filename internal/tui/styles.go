@@ -190,9 +190,11 @@ func padLine(s string, width int) string {
 	s = sanitizeDisplayText(s)
 	// Sixel graphics are emitted as a DCS sequence: the terminal paints pixels
 	// before any padding would be printed. Padding such a line would write
-	// spaces over the image, so leave it untouched. The renderer patch for
-	// bubbletea likewise skips truncation/erase for these lines.
-	if strings.Contains(s, "\x1bP") {
+	// spaces over the image, so leave it untouched. Lines with the NUL reserve
+	// marker are image rows too (the renderer writes nothing for the chat area).
+	// The renderer patch for bubbletea likewise skips truncation/erase for these
+	// lines.
+	if strings.Contains(s, "\x1bP") || strings.Contains(s, imageReserveMarker) {
 		return s
 	}
 	return padDisplay(s, width)
