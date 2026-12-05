@@ -181,6 +181,9 @@ func (v *imageViewer) runSixel() error {
 	var panX, panY float64
 	reader := bufio.NewReader(v.stdin())
 	srcRGBA := toRGBAImage(v.img)
+	// Build the adaptive palette once: rebuilding it on every zoom/pan frame
+	// was the main reason the viewer became slow.
+	pal := sixel.NewPalette(srcRGBA, color.Black)
 	// The hint/status line goes on the first row and the image starts below it,
 	// so a tall sixel can never paint over the hint.
 	fmt.Fprint(v.out, "\x1b[2J\x1b[H")
@@ -194,7 +197,7 @@ func (v *imageViewer) runSixel() error {
 		}
 		status = truncate(status, maxInt(10, v.cols-1))
 		fmt.Fprintf(v.out, "\x1b[1;1H\x1b[0m\x1b[K%s\x1b[2;1H", status)
-		if err := v.drawSixelCanvas(srcRGBA, canvasW, canvasH, fit, 0, 0); err != nil {
+		if err := v.drawSixelCanvas(srcRGBA, pal, canvasW, canvasH, fit, 0, 0); err != nil {
 			return err
 		}
 		for {
@@ -210,7 +213,7 @@ func (v *imageViewer) runSixel() error {
 
 	for {
 		v.drawSixelStatus(zoom, bounds.Dx(), bounds.Dy())
-		if err := v.drawSixelCanvas(srcRGBA, canvasW, canvasH, fit*zoom, panX, panY); err != nil {
+		if err := v.drawSixelCanvas(srcRGBA, pal, canvasW, canvasH, fit*zoom, panX, panY); err != nil {
 			return err
 		}
 
@@ -319,7 +322,7 @@ func toRGBAImage(img image.Image) *image.RGBA {
 	return dst
 }
 
-func (v *imageViewer) drawSixelCanvas(src *image.RGBA, canvasW, canvasH int, scale, panX, panY float64) error {
+func (v *imageViewer) drawSixelCanvas(src *image.RGBA, pal *sixel.Palette, canvasW, canvasH int, scale, panX, panY float64) error {
 	canvas := image.NewRGBA(image.Rect(0, 0, canvasW, canvasH))
 	// Opaque black background: fill one row and copy it down.
 	bgRow := make([]byte, canvasW*4)
@@ -374,7 +377,7 @@ func (v *imageViewer) drawSixelCanvas(src *image.RGBA, canvasW, canvasH int, sca
 		}
 	}
 
-	seq, err := sixel.EncodeNative(canvas, color.RGBA{A: 255})
+	seq, err := pal.EncodeRGBA(canvas)
 	if err != nil {
 		return err
 	}

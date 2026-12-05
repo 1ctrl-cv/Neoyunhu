@@ -86,10 +86,41 @@ func Encode(img image.Image, opt Options) (seq string, cols, rows int, err error
 	return encodePixels(pixels, w, h), cols, rows, nil
 }
 
-// EncodeNative quantizes and encodes img at its own pixel size (no scaling to a
-// cell budget). It is used for interactive, pixel-addressed viewers that build
-// an exact-size canvas themselves.
-func EncodeNative(img image.Image, background color.Color) (string, error) {
+// Palette is a precomputed adaptive palette (up to 256 sixel colour
+// registers) with a bin -> palette-index lookup. Build it once per image and
+// reuse it for every viewer frame: rebuilding the palette per frame is what
+// made zooming/panning slow.
+type Palette struct {
+	colors     []color.RGBA
+	binToIndex [paletteColorBins]uint8
+}
+
+// NewPalette builds an adaptive palette from the image's actual colours. The
+// background colour is always added so the viewer's black canvas maps exactly.
+func NewPalette(img image.Image, background color.Color) *Palette {
+	rgbs := flattenImage(img, background)
+	colors := paletteColorsFromPixels(rgbs)
+	if len(colors) < 256 && background != nil {
+		bg := color.RGBAModel.Convert(background).(color.RGBA)
+		bg.A = 255
+		found := false
+		for _, c := range colors {
+			if c.R == bg.R && c.G == bg.G && c.B == bg.B {
+				found = true
+				break
+			}
+		}
+		if !found {
+			colors = append(colors, bg)
+		}
+	}
+	p := &Palette{colors: colors}
+	p.binToIndex = buildBinLookup(colors)
+	return p
+}
+
+// Encode encodes img using the precomputed palette.
+func (p *Palette) Encode(img image.Image, background color.Color) (string, error) {
 	if img == nil {
 		return "", errors.New("sixel: nil image")
 	}
@@ -98,30 +129,96 @@ func EncodeNative(img image.Image, background color.Color) (string, error) {
 	if w <= 0 || h <= 0 {
 		return "", errors.New("sixel: empty image")
 	}
+	indices := make([]uint8, w*h)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			r, g, b, a := img.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
+			r8, g8, b8 := flattenRGBA(r, g, b, a, background)
+			indices[y*w+x] = p.binToIndex[binIndex(r8, g8, b8)]
+		}
+	}
+	return encodeWithPalette(indices, w, h, p.colors), nil
+}
+
+// EncodeRGBA is the fast path for the viewer canvas: it reads Pix directly.
+func (p *Palette) EncodeRGBA(img *image.RGBA) (string, error) {
+	if img == nil {
+		return "", errors.New("sixel: nil image")
+	}
+	bounds := img.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+	if w <= 0 || h <= 0 {
+		return "", errors.New("sixel: empty image")
+	}
+	indices := make([]uint8, w*h)
+	for y := 0; y < h; y++ {
+		off := (bounds.Min.Y+y)*img.Stride + bounds.Min.X*4
+		for x := 0; x < w; x++ {
+			indices[y*w+x] = p.binToIndex[binIndex(img.Pix[off], img.Pix[off+1], img.Pix[off+2])]
+			off += 4
+		}
+	}
+	return encodeWithPalette(indices, w, h, p.colors), nil
+}
+
+// EncodeNative builds a palette from img and encodes it at its own pixel size.
+func EncodeNative(img image.Image, background color.Color) (string, error) {
+	p := NewPalette(img, background)
+	return p.Encode(img, background)
+}
+
+func flattenImage(img image.Image, background color.Color) []color.RGBA {
+	bounds := img.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+	out := make([]color.RGBA, w*h)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			r, g, b, a := img.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
+			r8, g8, b8 := flattenRGBA(r, g, b, a, background)
+			out[y*w+x] = color.RGBA{R: r8, G: g8, B: b8, A: 255}
+		}
+	}
+	return out
+}
+
+func flattenRGBA(r, g, b, a uint32, background color.Color) (uint8, uint8, uint8) {
 	if background == nil {
 		background = color.Black
 	}
 	bg := color.RGBAModel.Convert(background).(color.RGBA)
-	rgbs := make([]color.RGBA, w*h)
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			r, g, b, a := img.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
-			if a == 0 {
-				r, g, b = uint32(bg.R)*0x101, uint32(bg.G)*0x101, uint32(bg.B)*0x101
-			} else if a < 0xffff {
-				inv := 0xffff - a
-				r = (r*0xffff + uint32(bg.R)*0x101*inv) / 0xffff
-				g = (g*0xffff + uint32(bg.G)*0x101*inv) / 0xffff
-				b = (b*0xffff + uint32(bg.B)*0x101*inv) / 0xffff
-			}
-			rgbs[y*w+x] = color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 255}
-		}
+	if a == 0 {
+		return bg.R, bg.G, bg.B
 	}
-	// Sixel only supports 256 color registers. Build an adaptive palette from the
-	// actual image instead of the coarse 6x6x6 cube, which visibly shifts colors
-	// (every channel was snapped to 0/20/40/60/80/100%).
-	pal, indices := adaptivePalette(rgbs)
-	return encodeWithPalette(indices, w, h, pal), nil
+	if a < 0xffff {
+		inv := 0xffff - a
+		r = (r*0xffff + uint32(bg.R)*0x101*inv) / 0xffff
+		g = (g*0xffff + uint32(bg.G)*0x101*inv) / 0xffff
+		b = (b*0xffff + uint32(bg.B)*0x101*inv) / 0xffff
+	}
+	return uint8(r >> 8), uint8(g >> 8), uint8(b >> 8)
+}
+
+// buildBinLookup precomputes the nearest palette entry for every 5-bit bin.
+func buildBinLookup(colors []color.RGBA) [paletteColorBins]uint8 {
+	var lookup [paletteColorBins]uint8
+	for i := 0; i < paletteColorBins; i++ {
+		rep := color.RGBA{
+			R: uint8(((i>>10)&31)<<3 | 4),
+			G: uint8(((i>>5)&31)<<3 | 4),
+			B: uint8((i&31)<<3 | 4),
+			A: 255,
+		}
+		best := 0
+		bestDist := int64(math.MaxInt64)
+		for j, c := range colors {
+			if dist := colorDistance(rep, c); dist < bestDist {
+				bestDist = dist
+				best = j
+			}
+		}
+		lookup[i] = uint8(best)
+	}
+	return lookup
 }
 
 // quantizeFast maps an RGB triplet to the nearest entry of the 6x6x6 cube,
@@ -289,6 +386,34 @@ func adaptivePalette(rgbs []color.RGBA) ([]color.RGBA, []uint8) {
 	return pal, indices
 }
 
+// paletteColorsFromPixels builds up to 256 palette colours from actual pixels.
+func paletteColorsFromPixels(rgbs []color.RGBA) []color.RGBA {
+	var bins [paletteColorBins]colorBin
+	for _, c := range rgbs {
+		i := binIndex(c.R, c.G, c.B)
+		bins[i].count++
+		bins[i].r += uint64(c.R)
+		bins[i].g += uint64(c.G)
+		bins[i].b += uint64(c.B)
+	}
+	used := make([]int, 0, 1024)
+	for i := range bins {
+		if bins[i].count > 0 {
+			used = append(used, i)
+		}
+	}
+	if len(used) == 0 {
+		return []color.RGBA{{A: 255}}
+	}
+	if len(used) <= 256 {
+		pal := make([]color.RGBA, 0, len(used))
+		for _, i := range used {
+			pal = append(pal, avgBin(bins[i]))
+		}
+		return pal
+	}
+	return medianCutPalette(&bins, used, 256)
+}
 func medianCutPalette(bins *[paletteColorBins]colorBin, used []int, maxColors int) []color.RGBA {
 	boxes := [][]int{used}
 	for len(boxes) < maxColors {
