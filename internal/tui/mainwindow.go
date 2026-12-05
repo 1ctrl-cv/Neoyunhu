@@ -39,7 +39,9 @@ const sidebarChat = 0
 
 // Message send state used to restore the input on failure.
 const (
-	sidebarWidth = 4
+	// sidebarWidth fits the two-character sidebar labels ("会话" etc.) plus one
+	// cell of padding on each side.
+	sidebarWidth = 6
 	panelGap     = 3 // " │ "
 )
 

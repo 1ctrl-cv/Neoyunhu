@@ -59,7 +59,7 @@ func TestMouseChatConversationAndInput(t *testing.T) {
 	loginEmail(t, app)
 
 	// Click the second conversation row (rows start after the 2-line search).
-	x, y := mouseTerminalXY(8, 2+2)
+	x, y := mouseTerminalXY(sidebarWidth+panelGap+1, 2+2)
 	clickMouse(t, app, x, y)
 	if app.chat.selected != 1 {
 		t.Fatalf("selected = %d, want 1", app.chat.selected)
@@ -89,14 +89,14 @@ func TestMouseContactsExpandAndEnterChat(t *testing.T) {
 	switchToSection(t, app, sectionContacts)
 
 	// Click the 用户 header (rows: requests header, 用户 header, ...).
-	x, y := mouseTerminalXY(8, 3)
+	x, y := mouseTerminalXY(sidebarWidth+panelGap+1, 3)
 	clickMouse(t, app, x, y)
 	if !app.contacts.expanded["用户"] {
 		t.Fatalf("用户 should be expanded, rows=%v", app.contacts.rows)
 	}
 
 	// Click the 小明 child row.
-	x, y = mouseTerminalXY(8, 4)
+	x, y = mouseTerminalXY(sidebarWidth+panelGap+1, 4)
 	clickMouse(t, app, x, y)
 	if row := app.contacts.selectedRow(); row == nil || row.kind != contactRowContact {
 		t.Fatalf("selected row = %+v", row)
@@ -296,12 +296,12 @@ func TestWheelMovesSelectionInsteadOfScrolling(t *testing.T) {
 
 	// Conversation list: one notch moves the selection by exactly one row.
 	app.chat.selected = 0
-	cmd := wheelMouse(t, app, 8, 3, false)
+	cmd := wheelMouse(t, app, sidebarWidth+panelGap+1, 3, false)
 	applyAll(t, app, cmd)
 	if app.chat.selected != 1 {
 		t.Fatalf("conversation selection = %d, want 1", app.chat.selected)
 	}
-	wheelMouse(t, app, 8, 3, true)
+	wheelMouse(t, app, sidebarWidth+panelGap+1, 3, true)
 	if app.chat.selected != 0 {
 		t.Fatalf("conversation selection after wheel up = %d, want 0", app.chat.selected)
 	}
@@ -323,7 +323,7 @@ func TestWheelMovesSelectionInsteadOfScrolling(t *testing.T) {
 	// Contacts list.
 	switchToSection(t, app, sectionContacts)
 	before = app.contacts.selected
-	wheelMouse(t, app, 10, 3, false)
+	wheelMouse(t, app, sidebarWidth+panelGap+2, 3, false)
 	if app.contacts.selected != before+1 {
 		t.Fatalf("contacts selection = %d, want %d", app.contacts.selected, before+1)
 	}

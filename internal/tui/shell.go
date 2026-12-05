@@ -18,8 +18,10 @@ const (
 // sectionCount is the number of sidebar entries.
 const sectionCount = 4
 
-// sectionLabels are the single-character sidebar labels.
-var sectionLabels = [sectionCount]string{"聊", "友", "社", "我"}
+// sectionLabels are the sidebar labels (each is two CJK characters, four
+// terminal cells, so they fit sidebarWidth=6 together with one cell of padding
+// on each side).
+var sectionLabels = [sectionCount]string{"会话", "好友", "社区", "我的"}
 
 // sectionTitle returns the human readable page title of a section.
 func sectionTitle(s section) string {
