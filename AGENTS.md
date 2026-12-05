@@ -116,15 +116,15 @@ Windows 老版 Console Host（conhost.exe）与普通终端行为不同，以下
 ## Git 约定
 
 - **提交身份**：以当前仓库本地 git 配置（`git config user.name` / `user.email`）为准，不要擅自修改、伪造作者/邮箱，也不要在仓库文档里记录具体身份信息；新克隆按仓库所有者指定的本机配置即可。
-- **提交一律不签名**：所有代理提交（`commit`、`--amend`、`rebase`、`cherry-pick`、`commit-tree`）都要显式关闭签名：
+- **提交必须签名**：所有提交（`commit`、`--amend`、`rebase`、`cherry-pick`、`commit-tree`）都必须带有效签名（GPG/OpenPGP）。仓库本地配置应包含可用的 `user.signingkey` 和 `commit.gpgsign=true`：
 
   ```bash
-  git -c commit.gpgsign=false commit --no-gpg-sign -m "..."
-  git -c commit.gpgsign=false rebase ...
-  git -c commit.gpgsign=false commit --amend --no-gpg-sign
+  git commit -S -m "..."
+  git -c commit.gpgsign=true rebase ...
+  git commit -S --amend --no-edit
   ```
 
-  不要使用 `-S` / `--gpg-sign`，也不要配置签名。原因：不同机器的全局 git 配置不同（常见 `commit.gpgsign=true`），不显式关闭会让历史里混入签名、造成机器间不一致；本仓库统一保持未签名。**不要为了追求 GitHub 的 Verified 徽章而改写历史或使用其他身份。**
+  不要使用 `--no-gpg-sign` / `-c commit.gpgsign=false`，也不要提交未签名的 commit。签名私钥只配置在仓库所有者本机，仓库文档里不要记录具体身份或密钥信息。
 - 提交信息使用英文 Conventional Commits：`feat:` / `fix:` / `docs:` / `test:` / `build:` / `ci:` / `chore:`。
 - 每个可工作的里程碑提交一次；提交前确认 `git status` 只包含本次改动，不要提交构建产物、临时探针、截图中间文件。
 
