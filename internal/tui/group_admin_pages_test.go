@@ -200,13 +200,64 @@ func TestGroupAdvancedPage(t *testing.T) {
 	}
 	app.chat.overlayLoading = false
 
-	// Transfer owner is not available through the public API yet.
+	// Transfer owner opens the member picker and asks for confirmation.
 	app.chat.groupAdvancedIndex = 2
-	if cmd := sendKey(t, app, tea.KeyEnter); cmd != nil {
-		t.Fatal("transfer-owner placeholder should not issue a command")
+	if cmd := sendKey(t, app, tea.KeyEnter); cmd == nil {
+		t.Fatal("opening the transfer page should issue a members command")
 	}
-	if !strings.Contains(app.chat.overlayErr, "暂不支持") {
-		t.Fatalf("transfer owner error = %q", app.chat.overlayErr)
+	if app.chat.overlay != overlayGroupTransfer || !app.chat.overlayLoading {
+		t.Fatalf("transfer page state: overlay=%v loading=%v",
+			app.chat.overlay, app.chat.overlayLoading)
+	}
+	app.Update(groupInfoLoadedMsg{
+		members: []api.GroupMember{
+			{UserID: testUserID, Name: "我", PermissionLevel: 100},
+			{UserID: "u-2", Name: "小明"},
+		},
+		total: 2,
+		page:  1,
+	})
+	if len(app.chat.groupMembers) != 2 {
+		t.Fatalf("members = %d, want 2", len(app.chat.groupMembers))
+	}
+
+	// Transferring to yourself is rejected before opening the confirmation.
+	app.chat.groupTransferIndex = 0
+	if cmd := sendKey(t, app, tea.KeyEnter); cmd != nil {
+		t.Fatal("transferring to yourself should not issue a command")
+	}
+	if !strings.Contains(app.chat.overlayErr, "自己") {
+		t.Fatalf("self transfer error = %q", app.chat.overlayErr)
+	}
+
+	// Selecting another member opens the confirmation page.
+	app.chat.groupTransferIndex = 1
+	if cmd := sendKey(t, app, tea.KeyEnter); cmd != nil {
+		t.Fatal("selecting a target should only open the confirmation page")
+	}
+	if app.chat.overlay != overlayGroupConfirm || app.chat.groupConfirmKind != groupConfirmTransferOwner {
+		t.Fatalf("confirm page: overlay=%v kind=%v", app.chat.overlay, app.chat.groupConfirmKind)
+	}
+	view := app.View()
+	for _, want := range []string{"转让群主", "小明", "不可撤销"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("transfer confirmation missing %q:\n%s", want, view)
+		}
+	}
+
+	// Confirming issues the transfer request.
+	if cmd := sendKey(t, app, tea.KeyEnter); cmd == nil {
+		t.Fatal("confirming the transfer should issue a command")
+	}
+	if !app.chat.overlayLoading {
+		t.Fatal("transfer should set the loading flag")
+	}
+	app.Update(groupActionDoneMsg{action: "transfer-owner"})
+	if app.chat.overlay != overlayGroupInfo {
+		t.Fatalf("overlay after transfer = %v, want group info", app.chat.overlay)
+	}
+	if !strings.Contains(app.chat.okText, "转让群主") {
+		t.Fatalf("okText = %q", app.chat.okText)
 	}
 }
 

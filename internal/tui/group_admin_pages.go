@@ -29,6 +29,7 @@ const (
 	groupConfirmDismiss
 	groupConfirmRemoveBot
 	groupConfirmClearLocal
+	groupConfirmTransferOwner
 )
 
 // groupMenuKind identifies one entry of the first-level group menu.
@@ -174,6 +175,14 @@ func groupDismissCommand(client *api.Client, token, groupID string) tea.Cmd {
 	}
 }
 
+func groupTransferOwnerCommand(client *api.Client, token, groupID, userID string) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+		defer cancel()
+		return groupActionDoneMsg{action: "transfer-owner", err: client.TransferGroupOwner(ctx, token, groupID, userID)}
+	}
+}
+
 func groupBotsCommand(client *api.Client, token, groupID string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
@@ -223,7 +232,7 @@ func groupRemoveBotCommand(client *api.Client, token, groupID, botID string) tea
 func isGroupOverlay(overlay chatOverlay) bool {
 	switch overlay {
 	case overlayGroupInfo, overlayGroupMembers, overlayGroupMsgType,
-		overlayGroupAdvanced, overlayGroupBots, overlayGroupBotPerms,
+		overlayGroupAdvanced, overlayGroupTransfer, overlayGroupBots, overlayGroupBotPerms,
 		overlayGroupInstructions, overlayGroupConfirm:
 		return true
 	}
@@ -492,6 +501,8 @@ func (m mainWindowModel) handleGroupOverlayKey(msg tea.KeyMsg) (mainWindowModel,
 		return m.handleGroupMsgTypeKey(key)
 	case overlayGroupAdvanced:
 		return m.handleGroupAdvancedKey(key)
+	case overlayGroupTransfer:
+		return m.handleGroupTransferKey(key)
 	case overlayGroupBots:
 		return m.handleGroupBotsKey(key)
 	case overlayGroupBotPerms:
@@ -738,8 +749,81 @@ func (m mainWindowModel) handleGroupAdvancedKey(key string) (mainWindowModel, te
 			m.overlayErr = ""
 			return m, groupStopUploadCommand(m.client, m.token, m.groupInfo.GroupID, !m.groupInfo.DenyMembersUploadToGroupDisk)
 		case groupAdvancedTransferOwner:
-			m.overlayErr = "转让群主接口未公开，暂不支持"
+			m.overlay = overlayGroupTransfer
+			m.groupTransferIndex = 0
+			m.groupTransferUserID = ""
+			m.groupTransferUserName = ""
+			m.overlayErr = ""
+			m.overlayLoading = true
+			return m, loadGroupPageCommand(m.client, m.token, m.groupInfo.GroupID, 1)
 		}
+	}
+	return m, nil
+}
+
+// handleGroupTransferKey moves the member selection on the "transfer owner"
+// page and asks for confirmation before sending the request.
+func (m mainWindowModel) handleGroupTransferKey(key string) (mainWindowModel, tea.Cmd) {
+	if m.groupInfo == nil {
+		return m, nil
+	}
+	switch key {
+	case "esc":
+		m.overlay = overlayGroupAdvanced
+		m.overlayLoading = false
+		m.overlayErr = ""
+		return m, nil
+	case "up":
+		if m.groupTransferIndex > 0 {
+			m.groupTransferIndex--
+		}
+	case "down":
+		if m.groupTransferIndex < len(m.groupMembers)-1 {
+			m.groupTransferIndex++
+		}
+	case "pgup":
+		if m.groupPage <= 1 {
+			return m, nil
+		}
+		m.groupTransferIndex = 0
+		m.overlayLoading = true
+		return m, loadGroupPageCommand(m.client, m.token, m.groupInfo.GroupID, m.groupPage-1)
+	case "pgdown":
+		hasMore := m.groupPage*50 < m.groupTotal ||
+			(m.groupTotal <= 0 && len(m.groupMembers) == 50)
+		if !hasMore {
+			return m, nil
+		}
+		m.groupTransferIndex = 0
+		m.overlayLoading = true
+		return m, loadGroupPageCommand(m.client, m.token, m.groupInfo.GroupID, m.groupPage+1)
+	case "r":
+		page := m.groupPage
+		if page < 1 {
+			page = 1
+		}
+		m.groupTransferIndex = 0
+		m.overlayLoading = true
+		return m, loadGroupPageCommand(m.client, m.token, m.groupInfo.GroupID, page)
+	case "enter":
+		if m.groupTransferIndex < 0 || m.groupTransferIndex >= len(m.groupMembers) {
+			return m, nil
+		}
+		target := m.groupMembers[m.groupTransferIndex]
+		if target.UserID == "" {
+			m.overlayErr = "成员信息不完整，无法转让"
+			return m, nil
+		}
+		if target.UserID == m.groupUserID() {
+			m.overlayErr = "不能把群主转让给自己"
+			return m, nil
+		}
+		m.groupTransferUserID = target.UserID
+		m.groupTransferUserName = target.Name
+		if m.groupTransferUserName == "" {
+			m.groupTransferUserName = target.UserID
+		}
+		m.openGroupConfirm(groupConfirmTransferOwner, overlayGroupTransfer)
 	}
 	return m, nil
 }
@@ -883,6 +967,13 @@ func (m mainWindowModel) handleGroupConfirmKey(key string) (mainWindowModel, tea
 			m.overlayLoading = true
 			m.overlayErr = ""
 			return m, groupRemoveBotCommand(m.client, m.token, m.groupInfo.GroupID, bot.BotID)
+		case groupConfirmTransferOwner:
+			if m.groupInfo == nil || m.groupTransferUserID == "" {
+				return m, nil
+			}
+			m.overlayLoading = true
+			m.overlayErr = ""
+			return m, groupTransferOwnerCommand(m.client, m.token, m.groupInfo.GroupID, m.groupTransferUserID)
 		}
 	}
 	return m, nil
@@ -947,6 +1038,11 @@ func (m mainWindowModel) handleGroupOverlayMessage(msg tea.Msg) (mainWindowModel
 		switch msg.action {
 		case "leave-group", "dismiss-group":
 			return m, m.closeOverlay()
+		case "transfer-owner":
+			m.overlay = overlayGroupInfo
+			m.groupTransferUserID = ""
+			m.groupTransferUserName = ""
+			return m, m.reloadGroupAfterAction()
 		case "remove-bot":
 			m.overlay = overlayGroupBots
 			if m.groupInfo != nil {
@@ -994,6 +1090,8 @@ func groupActionDoneText(action string) string {
 		return "已退出群聊"
 	case "dismiss-group":
 		return "群聊已解散"
+	case "transfer-owner":
+		return "已转让群主"
 	}
 	return "操作成功"
 }
@@ -1013,6 +1111,8 @@ func (m mainWindowModel) handleGroupOverlayMouse(msg tea.MouseMsg) (mainWindowMo
 			m.groupMsgTypeIndex = clamp(m.groupMsgTypeIndex+delta, 0, len(groupMsgTypeOptions))
 		case overlayGroupAdvanced:
 			m.groupAdvancedIndex = clamp(m.groupAdvancedIndex+delta, 0, maxInt(0, len(m.groupAdvancedItems())-1))
+		case overlayGroupTransfer:
+			m.groupTransferIndex = clamp(m.groupTransferIndex+delta, 0, maxInt(0, len(m.groupMembers)-1))
 		case overlayGroupBots:
 			m.groupBotIndex = clamp(m.groupBotIndex+delta, 0, maxInt(0, len(m.groupBots)-1))
 		case overlayGroupBotPerms:
@@ -1044,6 +1144,8 @@ func (m mainWindowModel) handleGroupOverlayMouse(msg tea.MouseMsg) (mainWindowMo
 		m.groupMsgTypeIndex = offset + row
 	case overlayGroupAdvanced:
 		m.groupAdvancedIndex = offset + row
+	case overlayGroupTransfer:
+		m.groupTransferIndex = offset + row
 	case overlayGroupBots:
 		m.groupBotIndex = offset + row
 	case overlayGroupBotPerms:
@@ -1071,6 +1173,8 @@ func (m mainWindowModel) groupOverlayListLayout(bodyH int) (top, offset, visible
 		return header(2, len(groupMsgTypeOptions)+1, m.groupMsgTypeIndex)
 	case overlayGroupAdvanced:
 		return header(2, len(m.groupAdvancedItems()), m.groupAdvancedIndex)
+	case overlayGroupTransfer:
+		return header(2, len(m.groupMembers), m.groupTransferIndex)
 	case overlayGroupBots:
 		return header(2, len(m.groupBots), m.groupBotIndex)
 	case overlayGroupBotPerms:
@@ -1095,6 +1199,8 @@ func (m mainWindowModel) groupOverlayTitle() string {
 		return "消息类型限制"
 	case overlayGroupAdvanced:
 		return "高级管理"
+	case overlayGroupTransfer:
+		return "转让群主"
 	case overlayGroupBots:
 		return "机器人列表"
 	case overlayGroupBotPerms:
@@ -1117,6 +1223,8 @@ func (m mainWindowModel) groupConfirmTitle() string {
 		return "移除机器人"
 	case groupConfirmClearLocal:
 		return "清空聊天记录"
+	case groupConfirmTransferOwner:
+		return "转让群主"
 	}
 	return "确认操作"
 }
@@ -1132,6 +1240,8 @@ func (m mainWindowModel) groupOverlayHints() string {
 		return "↑↓ 选择 · 空格/Enter 勾选 · a 全选/全不选 · s 保存 · Esc 返回"
 	case overlayGroupAdvanced:
 		return "↑↓ 选择 · 空格/Enter 切换 · Esc 返回"
+	case overlayGroupTransfer:
+		return "↑↓ 选择成员 · PgUp/PgDn 翻页 · Enter 确认转让 · r 刷新 · Esc 返回"
 	case overlayGroupBots:
 		return "↑↓ 选择 · Enter 权限管理 · d 移除机器人 · r 刷新 · Esc 返回"
 	case overlayGroupBotPerms:
@@ -1155,6 +1265,9 @@ func (m mainWindowModel) groupConfirmPrompt() string {
 		return "确定把该机器人移出群聊吗？"
 	case groupConfirmClearLocal:
 		return "确定清空本会话的本地聊天记录吗？（只影响本机缓存）"
+	case groupConfirmTransferOwner:
+		return "确定把群主转让给「" + m.groupTransferUserName +
+			"」吗？转让后你将成为普通成员，该操作不可撤销。"
 	}
 	return ""
 }
@@ -1206,6 +1319,8 @@ func (m mainWindowModel) groupOverlayBody(bodyH, width int) []string {
 		m.renderGroupMsgType(add, bodyH, width)
 	case overlayGroupAdvanced:
 		m.renderGroupAdvanced(add, bodyH, width)
+	case overlayGroupTransfer:
+		m.renderGroupTransfer(add, bodyH, width)
 	case overlayGroupBots:
 		m.renderGroupBots(add, bodyH, width)
 	case overlayGroupBotPerms:
@@ -1353,6 +1468,35 @@ func (m mainWindowModel) renderGroupAdvanced(add func(...string), bodyH, width i
 			label = padLine(item.label, maxInt(8, width/2)) + item.value
 		}
 		add(marker + style.Render(padLine(label, width-4)))
+	}
+}
+
+// renderGroupTransfer renders the member picker used to transfer ownership.
+func (m mainWindowModel) renderGroupTransfer(add func(...string), bodyH, width int) {
+	add(chatTitleStyle.Render(" 转让群主"))
+	add(hintStyle.Render(" 选择新的群主；转让后你将成为普通成员，该操作不可撤销"))
+	_, offset, visible := m.groupOverlayListLayout(bodyH)
+	selfID := m.groupUserID()
+	for i := offset; i < len(m.groupMembers) && i < offset+visible; i++ {
+		member := m.groupMembers[i]
+		marker := "  "
+		style := valueStyle
+		if i == m.groupTransferIndex {
+			marker = lipgloss.NewStyle().Foreground(colorAccent).Render("▌ ")
+			style = convSelectedStyle
+		}
+		label := member.Name
+		if label == "" {
+			label = member.UserID
+		}
+		label += "  " + permissionLabel(member.PermissionLevel)
+		if selfID != "" && member.UserID == selfID {
+			label += "（我）"
+		}
+		add(marker + style.Render(padLine(label, width-4)))
+	}
+	if len(m.groupMembers) == 0 && !m.overlayLoading {
+		add(hintStyle.Render(" 暂无可选成员"))
 	}
 }
 

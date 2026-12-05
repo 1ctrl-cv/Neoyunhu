@@ -6,8 +6,8 @@
 
 `neoyunhu`（项目名 Neoyunhu）是用 Go + [Bubble Tea](https://github.com/charmbracelet/bubbletea) 写的云湖（Yunhu）社交平台终端客户端，支持 Windows / macOS / Linux。
 
-- **已完成**：登录（邮箱密码 / 短信验证码 + 终端内图形验证码）、自动登录、主窗口（侧边栏 + 会话搜索 + 会话列表 + 消息历史 + 文本发送 + WebSocket 实时消息 + 历史分页 + 已读上报 + 撤回 + 多类型消息渲染 + 引用/转发/搜索/草稿同步/@ 提醒/发送中状态/图片发送/媒体缓存）、通讯录（分组 + 详情 + 搜索 + 申请处理）、社区（分区/文章/详情/Markdown/发文编辑删除/点赞收藏/评论与楼中楼）、我的页面（昵称、头像上传、资料、加好友、设置/关于/致谢/切换账号）、群资料页（按群主/管理员/成员区分菜单：群成员二级页、消息类型限制、高级管理、机器人列表与三级权限页、机器人指令管理；退出/解散群聊）、他人主页、多账号、日志与媒体缓存、全量构建脚本。
-- **下一阶段**：社区草稿/打赏/置顶、群管理（踢人/禁言、转让群主、邀请进群、标签组设置、我的群昵称/进群口令编辑）、创建群聊/机器人/控制台、文件/语音/视频消息发送、消息搜索跳转、会话分组/置顶。
+- **已完成**：登录（邮箱密码 / 短信验证码 + 终端内图形验证码）、自动登录、主窗口（侧边栏 + 会话搜索 + 会话列表 + 消息历史 + 文本发送 + WebSocket 实时消息 + 历史分页 + 已读上报 + 撤回 + 多类型消息渲染 + 引用/转发/搜索/草稿同步/@ 提醒/发送中状态/图片发送/媒体缓存）、通讯录（分组 + 详情 + 搜索 + 申请处理）、社区（分区/文章/详情/Markdown/发文编辑删除/点赞收藏/评论与楼中楼）、我的页面（昵称、头像上传、资料、加好友、设置/关于/致谢/切换账号）、群资料页（按群主/管理员/成员区分菜单：群成员二级页、消息类型限制、高级管理、转让群主、机器人列表与三级权限页、机器人指令管理；退出/解散群聊）、他人主页、多账号、日志与媒体缓存、全量构建脚本。
+- **下一阶段**：社区草稿/打赏/置顶、群管理（踢人/禁言、邀请进群、标签组设置、我的群昵称/进群口令编辑）、创建群聊/机器人/控制台、文件/语音/视频消息发送、消息搜索跳转、会话分组/置顶。
 
 API 依据公开文档仓库 [`../yhchatAPI`](../yhchatAPI) 实现；本仓库的调用/实测记录见 [`docs/API_NOTES.md`](docs/API_NOTES.md)。
 
@@ -115,16 +115,8 @@ Windows 老版 Console Host（conhost.exe）与普通终端行为不同，以下
 
 ## Git 约定
 
-- **代理身份**：本仓库的提交身份由仓库本地配置指定：`DeepSeek Harness Agent <agent@localhost>`。新克隆/新机器如果没有配置，先设置：
-
-  ```bash
-  git config user.name "DeepSeek Harness Agent"
-  git config user.email "agent@localhost"
-  git config commit.gpgsign false
-  ```
-
-  用户手动提交的 commit 保留其本人身份，不要改写（除非用户明确要求修正署名/归属）。
-- **代理提交一律不签名**：所有代理提交（`commit`、`--amend`、`rebase`、`cherry-pick`、`commit-tree`）都要显式关闭签名：
+- **提交身份**：以当前仓库本地 git 配置（`git config user.name` / `user.email`）为准，不要擅自修改、伪造作者/邮箱，也不要在仓库文档里记录具体身份信息；新克隆按仓库所有者指定的本机配置即可。
+- **提交一律不签名**：所有代理提交（`commit`、`--amend`、`rebase`、`cherry-pick`、`commit-tree`）都要显式关闭签名：
 
   ```bash
   git -c commit.gpgsign=false commit --no-gpg-sign -m "..."
@@ -132,7 +124,7 @@ Windows 老版 Console Host（conhost.exe）与普通终端行为不同，以下
   git -c commit.gpgsign=false commit --amend --no-gpg-sign
   ```
 
-  不要使用 `-S` / `--gpg-sign`，也不要去配置签名。原因：很多机器的全局 git 配置有 `commit.gpgsign=true`，不显式关闭会误签；代理提交的邮箱 `agent@localhost` 不对应任何 GitHub 账号，即使签名 GitHub 也只会显示「未验证」（reason `no_user`），签名没有收益还会造成不同机器上的不一致。**不要为了追求 GitHub 的 Verified 徽章而改写历史或冒用他人身份。**
+  不要使用 `-S` / `--gpg-sign`，也不要配置签名。原因：不同机器的全局 git 配置不同（常见 `commit.gpgsign=true`），不显式关闭会让历史里混入签名、造成机器间不一致；本仓库统一保持未签名。**不要为了追求 GitHub 的 Verified 徽章而改写历史或使用其他身份。**
 - 提交信息使用英文 Conventional Commits：`feat:` / `fix:` / `docs:` / `test:` / `build:` / `ci:` / `chore:`。
 - 每个可工作的里程碑提交一次；提交前确认 `git status` 只包含本次改动，不要提交构建产物、临时探针、截图中间文件。
 
@@ -151,7 +143,7 @@ Windows 老版 Console Host（conhost.exe）与普通终端行为不同，以下
   - **开发默认**：`internal/tui/version.go` 的 `Version`（不注入 ldflags 时显示，例如 `0.1.0-dev`）；
   - **本地/无 tag 构建兜底**：`tools/build` 的 `devBaseVersion`，生成 `<devBaseVersion>+<commit>`（工作区脏再加 `-dirty`）；它必须和 `internal/tui/version.go` 保持一致，`TestDevBaseVersionMatchesTUI` 会检查；
   - **Release**：git tag `vX.Y.Z`，CI 取 tag 去掉 `v` 作为版本（显式传入，不追加 dirty）；CI 分支 Snapshot 构建用 `dev-<short sha>`。
-- 当前开发基数 `0.2.0-dev`；`v0.1.0` 已发布（tag 在 `18b6c05`，包含 Windows 图标）。本地构建只有在 HEAD 正好是版本 tag 时才显示 tag 版本（如 `0.1.0`），否则显示 `<devBaseVersion>+<commit>`（工作区脏再加 `-dirty`），不会使用 `git describe` 的 `v0.1.0-1-gabc1234` 形式。
+- 当前开发基数 `0.2.0-dev`；`v0.1.0` 已发布。本地构建只有在 HEAD 正好是版本 tag 时才显示 tag 版本（如 `0.1.0`），否则显示 `<devBaseVersion>+<commit>`（工作区脏再加 `-dirty`），不会使用 `git describe` 的 `v0.1.0-1-gabc1234` 形式。
 - **该改就改**：每次发布 `vX.Y.Z` 之后，主动把开发基数提升为下一个计划版本（0.x 阶段用 `X.(Y+1).0-dev`，例如 `0.1.0` 发布后改成 `0.2.0-dev`；只发补丁则用 `X.Y.(Z+1)-dev`），同时更新 `internal/tui/version.go` 与 `tools/build/main.go` 并说明变更，不需要每次单独询问用户。
 - 发布方式：`git tag vX.Y.Z && git push origin vX.Y.Z`；tag 需符合 `v*.*.*` 才会触发 Release 工作流（`v1.2.3-rc.1` 这类预发布 tag 也匹配）。
 

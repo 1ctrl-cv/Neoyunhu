@@ -264,6 +264,34 @@ func (c *Client) DismissGroup(ctx context.Context, token, groupID string) error 
 	return nil
 }
 
+// TransferGroupOwner 把群主转让给指定群成员（仅群主可用）。转让成功后原群主
+// 变成普通成员，操作不可撤销。
+//
+// 该接口未收录在机器人群 API 文档中，但官方 Web 客户端使用
+// POST /v1/group/transfer-group（JSON {groupId, userId}）调用，实测
+// chat-go.jwzhd.com/v1/group/transfer-group 可用。
+func (c *Client) TransferGroupOwner(ctx context.Context, token, groupID, userID string) error {
+	groupID, err := requireGroupAdminGroupID(groupID)
+	if err != nil {
+		return err
+	}
+	userID, err = requireGroupAdminUserID(userID)
+	if err != nil {
+		return err
+	}
+	_, err = c.postJSON(ctx, "/v1/group/transfer-group", token, transferGroupOwnerRequest{
+		GroupID: groupID,
+		UserID:  userID,
+	})
+	return err
+}
+
+// transferGroupOwnerRequest 是 POST /v1/group/transfer-group 的请求体。
+type transferGroupOwnerRequest struct {
+	GroupID string `json:"groupId"`
+	UserID  string `json:"userId"`
+}
+
 // GroupBots 获取群内的机器人列表（按服务端返回顺序）。
 //
 // Endpoint: POST /v1/group/bot-list
@@ -475,6 +503,15 @@ func requireGroupAdminBotID(botID string) (string, error) {
 		return "", fmt.Errorf("机器人 ID 不能为空")
 	}
 	return botID, nil
+}
+
+// requireGroupAdminUserID 校验用户 ID 并去掉首尾空白。
+func requireGroupAdminUserID(userID string) (string, error) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return "", fmt.Errorf("用户 ID 不能为空")
+	}
+	return userID, nil
 }
 
 // boolToInt32 把权限开关编码为接口要求的 0（关闭）/ 1（开启）。

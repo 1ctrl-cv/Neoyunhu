@@ -657,6 +657,15 @@ func TestGroupAdminRemoveGroupBot(t *testing.T) {
 	}
 }
 
+func TestGroupAdminTransferGroupOwner(t *testing.T) {
+	client := groupAdminJSONTestClient(t, "/v1/group/transfer-group",
+		`{"groupId":"g-2001","userId":"u-100"}`, groupAdminSuccessJSON)
+	if err := client.TransferGroupOwner(context.Background(),
+		groupAdminTestToken, " g-2001 ", " u-100 "); err != nil {
+		t.Fatalf("TransferGroupOwner: %v", err)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // API / JSON failures
 
@@ -692,6 +701,17 @@ func TestGroupAdminJSONAPIError(t *testing.T) {
 			wantExpired: true,
 			call: func(ctx context.Context, c *Client) error {
 				return c.SetGroupMsgTypeLimit(ctx, groupAdminTestToken, "g-2001", []string{"text"})
+			},
+		},
+		{
+			name:     "transfer owner without permission",
+			path:     "/v1/group/transfer-group",
+			wantBody: `{"groupId":"g-2001","userId":"u-100"}`,
+			response: `{"code":-1,"msg":"您无权操作此群聊，请联系群主"}`,
+			wantCode: -1,
+			wantMsg:  "您无权操作此群聊，请联系群主",
+			call: func(ctx context.Context, c *Client) error {
+				return c.TransferGroupOwner(ctx, groupAdminTestToken, "g-2001", "u-100")
 			},
 		},
 	}
@@ -959,6 +979,13 @@ func TestGroupAdminValidation(t *testing.T) {
 				return c.RemoveGroupBot(ctx, groupAdminTestToken, "g-2001", "  ")
 			},
 			want: "机器人 ID 不能为空",
+		},
+		{
+			name: "transfer group owner empty user id",
+			call: func(ctx context.Context, c *Client) error {
+				return c.TransferGroupOwner(ctx, groupAdminTestToken, "g-2001", "  ")
+			},
+			want: "用户 ID 不能为空",
 		},
 	}
 	for _, tc := range cases {

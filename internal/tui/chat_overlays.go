@@ -26,6 +26,7 @@ const (
 	overlayGroupMembers
 	overlayGroupMsgType
 	overlayGroupAdvanced
+	overlayGroupTransfer
 	overlayGroupBots
 	overlayGroupBotPerms
 	overlayGroupInstructions
@@ -354,7 +355,7 @@ func (m mainWindowModel) handleOverlayKey(msg tea.KeyMsg) (mainWindowModel, tea.
 		return m, cmd
 
 	case overlayGroupInfo, overlayGroupMembers, overlayGroupMsgType,
-		overlayGroupAdvanced, overlayGroupBots, overlayGroupBotPerms,
+		overlayGroupAdvanced, overlayGroupTransfer, overlayGroupBots, overlayGroupBotPerms,
 		overlayGroupInstructions, overlayGroupConfirm:
 		return m.handleGroupOverlayKey(msg)
 
@@ -484,6 +485,9 @@ func (m mainWindowModel) openInfoOverlay() (mainWindowModel, tea.Cmd) {
 		m.groupMsgTypes = nil
 		m.groupMsgTypeIndex = 0
 		m.groupAdvancedIndex = 0
+		m.groupTransferIndex = 0
+		m.groupTransferUserID = ""
+		m.groupTransferUserName = ""
 		m.groupBots = nil
 		m.groupBotIndex = 0
 		m.groupBotPermsBotID = ""
