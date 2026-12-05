@@ -3,6 +3,7 @@ package sixel
 import (
 	"image"
 	"image/color"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -79,5 +80,48 @@ func TestEncodeRunLength(t *testing.T) {
 	}
 	if !strings.Contains(seq, "!") {
 		t.Fatalf("expected run-length repeats in sixel data: %q", seq)
+	}
+}
+
+func TestEncodeNativeKeepsColors(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 4, 1))
+	img.SetNRGBA(0, 0, color.NRGBA{R: 255, A: 255})
+	img.SetNRGBA(1, 0, color.NRGBA{G: 255, A: 255})
+	img.SetNRGBA(2, 0, color.NRGBA{B: 255, A: 255})
+	img.SetNRGBA(3, 0, color.NRGBA{R: 123, G: 45, B: 67, A: 255})
+	seq, err := EncodeNative(img, color.Black)
+	if err != nil {
+		t.Fatalf("EncodeNative: %v", err)
+	}
+	// 100%, 18% and 48% are the rounded sixel percentages of the source colors.
+	for _, want := range []string{";2;100;0;0", ";2;0;100;0", ";2;0;0;100"} {
+		if !strings.Contains(seq, want) {
+			t.Fatalf("missing exact palette entry %q in %q", want, seq)
+		}
+	}
+	if !strings.Contains(seq, ";2;48;18;26") {
+		t.Fatalf("123/45/67 was shifted by quantization: %q", seq)
+	}
+}
+
+func TestEncodeNativePaletteLimit(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 32, 32))
+	for y := 0; y < 32; y++ {
+		for x := 0; x < 32; x++ {
+			img.SetNRGBA(x, y, color.NRGBA{
+				R: uint8(x * 8), G: uint8(y * 8), B: uint8((x + y) * 4), A: 255,
+			})
+		}
+	}
+	seq, err := EncodeNative(img, color.Black)
+	if err != nil {
+		t.Fatalf("EncodeNative: %v", err)
+	}
+	defs := regexp.MustCompile(`#\d+;2;`).FindAllString(seq, -1)
+	if len(defs) == 0 {
+		t.Fatal("no palette registers emitted")
+	}
+	if len(defs) > 256 {
+		t.Fatalf("emitted %d color registers, want <= 256", len(defs))
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"sort"
 	"strings"
 )
 
@@ -101,24 +102,26 @@ func EncodeNative(img image.Image, background color.Color) (string, error) {
 		background = color.Black
 	}
 	bg := color.RGBAModel.Convert(background).(color.RGBA)
-	pixels := make([]uint8, w*h)
+	rgbs := make([]color.RGBA, w*h)
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			r, g, b, a := img.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
 			if a == 0 {
-				pixels[y*w+x] = quantizeFast(bg.R, bg.G, bg.B)
-				continue
-			}
-			if a < 0xffff {
+				r, g, b = uint32(bg.R)*0x101, uint32(bg.G)*0x101, uint32(bg.B)*0x101
+			} else if a < 0xffff {
 				inv := 0xffff - a
 				r = (r*0xffff + uint32(bg.R)*0x101*inv) / 0xffff
 				g = (g*0xffff + uint32(bg.G)*0x101*inv) / 0xffff
 				b = (b*0xffff + uint32(bg.B)*0x101*inv) / 0xffff
 			}
-			pixels[y*w+x] = quantizeFast(uint8(r>>8), uint8(g>>8), uint8(b>>8))
+			rgbs[y*w+x] = color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 255}
 		}
 	}
-	return encodePixels(pixels, w, h), nil
+	// Sixel only supports 256 color registers. Build an adaptive palette from the
+	// actual image instead of the coarse 6x6x6 cube, which visibly shifts colors
+	// (every channel was snapped to 0/20/40/60/80/100%).
+	pal, indices := adaptivePalette(rgbs)
+	return encodeWithPalette(indices, w, h, pal), nil
 }
 
 // quantizeFast maps an RGB triplet to the nearest entry of the 6x6x6 cube,
@@ -198,9 +201,227 @@ func nearestPalette(r, g, b uint8) uint8 {
 	return uint8(best)
 }
 
-// encodePixels writes the sixel stream for an RGB index buffer.
+// paletteColorBins is the size of the 5-bit-per-channel histogram used by the
+// adaptive palette builder (32x32x32 bins).
+const paletteColorBins = 1 << 15
+
+type colorBin struct {
+	count   uint64
+	r, g, b uint64
+}
+
+func binIndex(r, g, b uint8) int {
+	return int(r>>3)<<10 | int(g>>3)<<5 | int(b>>3)
+}
+
+func avgBin(b colorBin) color.RGBA {
+	if b.count == 0 {
+		return color.RGBA{}
+	}
+	n := b.count
+	return color.RGBA{
+		R: uint8((b.r + n/2) / n),
+		G: uint8((b.g + n/2) / n),
+		B: uint8((b.b + n/2) / n),
+		A: 255,
+	}
+}
+
+func colorDistance(a, b color.RGBA) int64 {
+	dr := int64(a.R) - int64(b.R)
+	dg := int64(a.G) - int64(b.G)
+	db := int64(a.B) - int64(b.B)
+	return dr*dr + dg*dg + db*db
+}
+
+// adaptivePalette builds a palette from the image's actual colors (up to 256
+// registers): exact colors when the image has few enough distinct colors,
+// otherwise a median-cut palette. This avoids the visible color shift of a
+// fixed 6x6x6 cube.
+func adaptivePalette(rgbs []color.RGBA) ([]color.RGBA, []uint8) {
+	var bins [paletteColorBins]colorBin
+	for _, c := range rgbs {
+		i := binIndex(c.R, c.G, c.B)
+		bins[i].count++
+		bins[i].r += uint64(c.R)
+		bins[i].g += uint64(c.G)
+		bins[i].b += uint64(c.B)
+	}
+	used := make([]int, 0, 1024)
+	for i := range bins {
+		if bins[i].count > 0 {
+			used = append(used, i)
+		}
+	}
+	if len(used) == 0 {
+		return []color.RGBA{{A: 255}}, []uint8{}
+	}
+
+	var pal []color.RGBA
+	if len(used) <= 256 {
+		pal = make([]color.RGBA, 0, len(used))
+		for _, i := range used {
+			pal = append(pal, avgBin(bins[i]))
+		}
+	} else {
+		pal = medianCutPalette(&bins, used, 256)
+	}
+
+	// Map every used bin to its nearest palette entry once.
+	binToPal := make(map[int]uint8, len(used))
+	for _, i := range used {
+		rep := avgBin(bins[i])
+		best := 0
+		bestDist := int64(math.MaxInt64)
+		for j, p := range pal {
+			if dist := colorDistance(rep, p); dist < bestDist {
+				bestDist = dist
+				best = j
+			}
+		}
+		binToPal[i] = uint8(best)
+	}
+
+	indices := make([]uint8, len(rgbs))
+	for j, c := range rgbs {
+		indices[j] = binToPal[binIndex(c.R, c.G, c.B)]
+	}
+	return pal, indices
+}
+
+func medianCutPalette(bins *[paletteColorBins]colorBin, used []int, maxColors int) []color.RGBA {
+	boxes := [][]int{used}
+	for len(boxes) < maxColors {
+		bestIdx := -1
+		bestChannel := 0
+		bestSpread := 0
+		for bi, box := range boxes {
+			if len(box) < 2 {
+				continue
+			}
+			channel, spread := longestChannel(bins, box)
+			if spread > bestSpread {
+				bestSpread = spread
+				bestIdx = bi
+				bestChannel = channel
+			}
+		}
+		if bestIdx < 0 {
+			break
+		}
+		box := boxes[bestIdx]
+		sort.SliceStable(box, func(i, j int) bool {
+			return channelValue(bins, box[i], bestChannel) <
+				channelValue(bins, box[j], bestChannel)
+		})
+		var total uint64
+		for _, i := range box {
+			total += bins[i].count
+		}
+		var cumulative uint64
+		split := len(box) / 2
+		for k, i := range box {
+			cumulative += bins[i].count
+			if cumulative >= total/2 {
+				split = k + 1
+				break
+			}
+		}
+		if split < 1 {
+			split = 1
+		}
+		if split > len(box)-1 {
+			split = len(box) - 1
+		}
+		left := append([]int(nil), box[:split]...)
+		right := append([]int(nil), box[split:]...)
+		boxes[bestIdx] = left
+		boxes = append(boxes, right)
+	}
+
+	pal := make([]color.RGBA, 0, len(boxes))
+	for _, box := range boxes {
+		var count, r, g, b uint64
+		for _, i := range box {
+			count += bins[i].count
+			r += bins[i].r
+			g += bins[i].g
+			b += bins[i].b
+		}
+		if count == 0 {
+			continue
+		}
+		pal = append(pal, color.RGBA{
+			R: uint8((r + count/2) / count),
+			G: uint8((g + count/2) / count),
+			B: uint8((b + count/2) / count),
+			A: 255,
+		})
+	}
+	return pal
+}
+
+func longestChannel(bins *[paletteColorBins]colorBin, box []int) (int, int) {
+	minR, minG, minB := 255, 255, 255
+	maxR, maxG, maxB := 0, 0, 0
+	for _, i := range box {
+		c := avgBin(bins[i])
+		if int(c.R) < minR {
+			minR = int(c.R)
+		}
+		if int(c.R) > maxR {
+			maxR = int(c.R)
+		}
+		if int(c.G) < minG {
+			minG = int(c.G)
+		}
+		if int(c.G) > maxG {
+			maxG = int(c.G)
+		}
+		if int(c.B) < minB {
+			minB = int(c.B)
+		}
+		if int(c.B) > maxB {
+			maxB = int(c.B)
+		}
+	}
+	channel := 0
+	spread := maxR - minR
+	if gs := maxG - minG; gs > spread {
+		channel = 1
+		spread = gs
+	}
+	if bs := maxB - minB; bs > spread {
+		channel = 2
+		spread = bs
+	}
+	return channel, spread
+}
+
+func channelValue(bins *[paletteColorBins]colorBin, idx, channel int) int {
+	c := avgBin(bins[idx])
+	switch channel {
+	case 1:
+		return int(c.G)
+	case 2:
+		return int(c.B)
+	default:
+		return int(c.R)
+	}
+}
+
+func percent(v uint8) int {
+	return (int(v)*100 + 127) / 255
+}
+
+// encodePixels writes the sixel stream for the fixed 6x6x6 cube.
 func encodePixels(pixels []uint8, w, h int) string {
-	used := make([]bool, len(palette))
+	return encodeWithPalette(pixels, w, h, palette)
+}
+
+// encodeWithPalette writes the sixel stream for an arbitrary palette.
+func encodeWithPalette(pixels []uint8, w, h int, pal []color.RGBA) string {
+	used := make([]bool, len(pal))
 	for _, idx := range pixels {
 		used[idx] = true
 	}
@@ -212,12 +433,13 @@ func encodePixels(pixels []uint8, w, h int) string {
 		if !present {
 			continue
 		}
-		p := palette[i]
-		fmt.Fprintf(&b, "#%d;2;%d;%d;%d", i, int(p.R)*100/255, int(p.G)*100/255, int(p.B)*100/255)
+		p := pal[i]
+		fmt.Fprintf(&b, "#%d;2;%d;%d;%d", i,
+			percent(p.R), percent(p.G), percent(p.B))
 	}
 
 	for y0 := 0; y0 < h; y0 += 6 {
-		bandColors := make([]bool, len(palette))
+		bandColors := make([]bool, len(pal))
 		bandHeight := minInt(6, h-y0)
 		for y := y0; y < y0+bandHeight; y++ {
 			for x := 0; x < w; x++ {
