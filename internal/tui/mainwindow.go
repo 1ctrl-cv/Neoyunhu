@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"neoyunhu/internal/api"
+	"neoyunhu/internal/logging"
 )
 
 // timeNow and timeLocation are variables so tests can freeze time and use a
@@ -470,10 +471,11 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 		return m.handleGroupOverlayMessage(msg)
 
 	case imageViewDoneMsg:
+		logging.Info("图片查看器: 消息已到达聊天模型 (err=%v)", msg.err)
 		if msg.err != nil {
 			m.errText = "打开图片失败: " + api.FriendlyMessage(msg.err)
 		}
-		return m, nil
+		return m, tea.ClearScreen
 
 	case chatImageLoadedMsg:
 		if msg.url == "" {

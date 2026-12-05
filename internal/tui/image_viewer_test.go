@@ -65,11 +65,11 @@ func TestImageViewerSixelViewerKeys(t *testing.T) {
 		t.Fatalf("zoom out: quit=%v zoom=%v", quit, zoom)
 	}
 	quit, zoom, panX, panY = handleViewerKey('l', reader, zoom, panX, panY)
-	if quit || panX <= 0 {
+	if quit || panX >= 0 {
 		t.Fatalf("pan right: quit=%v panX=%v", quit, panX)
 	}
 	quit, zoom, panX, panY = handleViewerKey('k', reader, zoom, panX, panY)
-	if quit || panY >= 0 {
+	if quit || panY <= 0 {
 		t.Fatalf("pan up: quit=%v panY=%v", quit, panY)
 	}
 	quit, zoom, panX, panY = handleViewerKey('0', reader, zoom, panX, panY)
@@ -80,7 +80,7 @@ func TestImageViewerSixelViewerKeys(t *testing.T) {
 	// Arrow keys: ESC [ D moves left.
 	reader = bufio.NewReader(strings.NewReader("[D"))
 	quit, _, panX, _ = handleViewerKey(0x1b, reader, 1, 0, 0)
-	if quit || panX >= 0 {
+	if quit || panX <= 0 {
 		t.Fatalf("arrow left: quit=%v panX=%v", quit, panX)
 	}
 	// q quits.

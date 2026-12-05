@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"runtime"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/term"
@@ -37,6 +38,7 @@ func viewImageCommand(img image.Image, protocol string, width, height int) tea.C
 		rows:     maxInt(10, height),
 	}
 	return tea.Exec(v, func(err error) tea.Msg {
+		logging.Info("图片查看器: tea.Exec 回调 (err=%v)", err)
 		return imageViewDoneMsg{err: err}
 	})
 }
@@ -60,6 +62,16 @@ func (v *imageViewer) Run() error {
 	if v.out == nil {
 		return nil
 	}
+	logging.Info("图片查看器: Run 开始 (protocol=%s)", v.protocol)
+	defer func() {
+		// Clear the normal screen and let the terminal consume the sixel data
+		// before Bubble Tea re-enters the alt screen. Without this some
+		// terminals keep processing a large sixel image and appear frozen
+		// right after the viewer exits.
+		fmt.Fprint(v.out, "\x1b[0m\x1b[2J\x1b[H\x1b[?25h")
+		time.Sleep(80 * time.Millisecond)
+		logging.Info("图片查看器: Run 结束")
+	}()
 	// Never address rows/cols beyond the real terminal: writing the status line
 	// past the last row would scroll the screen.
 	if w, h, err := term.GetSize(os.Stdout.Fd()); err == nil {
@@ -165,13 +177,13 @@ func handleViewerKey(b byte, reader *bufio.Reader, zoom, panX, panY float64) (qu
 	case '0':
 		nextZoom, nextPanX, nextPanY = 1, 0, 0
 	case 'h', 'a':
-		nextPanX -= 32
-	case 'l', 'd':
 		nextPanX += 32
+	case 'l', 'd':
+		nextPanX -= 32
 	case 'k', 'w':
-		nextPanY -= 32
-	case 'j', 's':
 		nextPanY += 32
+	case 'j', 's':
+		nextPanY -= 32
 	case 0x1b:
 		// Arrow keys arrive as ESC [ A/B/C/D. Read the sequence synchronously;
 		// a lone ESC waits for the next key instead of leaving a background
@@ -186,13 +198,13 @@ func handleViewerKey(b byte, reader *bufio.Reader, zoom, panX, panY float64) (qu
 		}
 		switch dir {
 		case 'A':
-			nextPanY -= 32
-		case 'B':
 			nextPanY += 32
+		case 'B':
+			nextPanY -= 32
 		case 'C':
-			nextPanX += 32
-		case 'D':
 			nextPanX -= 32
+		case 'D':
+			nextPanX += 32
 		}
 	}
 	return false, nextZoom, nextPanX, nextPanY
@@ -314,7 +326,7 @@ func averageRegion(img image.Image, bounds image.Rectangle, fx, fy, size float64
 }
 
 func (v *imageViewer) drawSixelStatus(zoom float64, imgW, imgH int) {
-	status := fmt.Sprintf("缩放 %.0f%% · 图像 %dx%d · 方向键/hjkl 移动 · +/- 缩放 · 0 重置 · q/Enter 返回",
+	status := fmt.Sprintf("缩放 %.0f%% · 图像 %dx%d · 方向键/hjkl 移动视口 · +/- 缩放 · 0 重置 · q/Enter 返回",
 		zoom*100, imgW, imgH)
 	status = truncate(status, maxInt(10, v.cols-1))
 	fmt.Fprintf(v.out, "\x1b[%d;1H\x1b[0m\x1b[K%s", v.rows, status)

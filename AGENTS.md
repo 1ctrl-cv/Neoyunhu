@@ -94,7 +94,7 @@ vendor/                      依赖（提交进仓库，用于离线构建）
 
 - 首次启动（配置里没有 `imageProtocol`）会先问用户选**纯文本**还是 **Sixel**；选择写入 `~/.neoyunhu/config.json` 的 `imageProtocol`（`text` / `sixel`）。默认纯文本始终可用，不要求终端支持 sixel。
 - `internal/sixel` 是纯 Go 编码器（6x6x6 调色板 + RLE）。sixel 只用于两处：登录验证码，以及选中图片消息后按 `b` 打开的全屏图片查看器；**不要**把 sixel DCS 再放回会滚动的消息区——位图不随文字滚动，重绘/裁切会把界面弄乱（曾出现过消息区花屏、侧栏重影）。
-- 全屏查看器用 Bubble Tea 的 `tea.Exec` 临时释放终端（`internal/tui/image_viewer.go`）。Sixel 模式用原始模式键盘输入：**同步**读取按键（不要在后台起 goroutine 读 stdin，否则它会在查看器退出后继续偷走 Bubble Tea 的输入，表现为界面卡死/按键一次性乱入）；Windows 按 Windows Terminal 的 sixel 虚拟单元格 10x20、其他系统按 8x16 生成画布（不要再发 `CSI 16 t` 探测并等响应，Windows 终端下容易阻塞/抢输入）。把图片按 fit 比例画到黑色画布上（降采样用区域平均，放大用最近邻），整屏重发一块 sixel 画布避免残影；`+/-` 缩放、方向键或 `hjkl` 移动、`0` 重置、`q`/Enter 返回，连续按键会先合并处理再重绘。纯文本模式显示放大的半块图（静态，Enter 返回）。画布使用平台对应的单元格像素，避免右侧/下方大片黑色留白。
+- 全屏查看器用 Bubble Tea 的 `tea.Exec` 临时释放终端（`internal/tui/image_viewer.go`）。Sixel 模式用原始模式键盘输入：**同步**读取按键（不要在后台起 goroutine 读 stdin，否则它会在查看器退出后继续偷走 Bubble Tea 的输入，表现为界面卡死/按键一次性乱入）；Windows 按 Windows Terminal 的 sixel 虚拟单元格 10x20、其他系统按 8x16 生成画布（不要再发 `CSI 16 t` 探测并等响应，Windows 终端下容易阻塞/抢输入）。把图片按 fit 比例画到黑色画布上（降采样用区域平均，放大用最近邻），整屏重发一块 sixel 画布避免残影；`+/-` 缩放、方向键或 `hjkl` 移动**视口**（按上/左键看更上/左的内容，画面反向移动）、`0` 重置、`q`/Enter 返回，连续按键会先合并处理再重绘；退出前清屏并短暂等待，避免终端还在处理大图时立刻切回 alt screen。纯文本模式显示放大的半块图（静态，Enter 返回）。画布使用平台对应的单元格像素，避免右侧/下方大片黑色留白。
 - 聊天图片异步加载：`internal/tui/chat_images.go` 用媒体缓存下载/解码并降采样，按 URL 缓存在 `chatImages`；消息加载和 WS 推送后触发预取，加载完成递增 `msgVersion` 重绘。内联缩略图无论选哪种协议都用 `captchaimg.Render` 画半块字符（最多 12 行），加载中显示占位提示。
 - DCS 行仍不能被当作普通文本处理：`padLine` 和 `screenChrome` 会跳过含 `ESC P` 的行；`vendor/github.com/charmbracelet/bubbletea/standard_renderer.go` 有本地补丁，对含 DCS 的行不做宽度截断、也不追加 erase-to-right（验证码用）。`go mod vendor` 会覆盖该补丁，升级 Bubble Tea 时要重新应用。
 - 纯文本模式的渲染路径（`captchaimg.Render`）和快照测试保持不变。
