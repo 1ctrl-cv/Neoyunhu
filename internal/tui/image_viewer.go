@@ -34,19 +34,22 @@ type imageViewDoneMsg struct{ err error }
 // bitmaps reliably).
 func viewImageCommand(img image.Image, protocol string, width, height int) tea.Cmd {
 	note := ""
-	if protocol == config.ImageProtocolSixel && !terminalSupportsSixelViewer() {
-		// The VS Code integrated terminal has a sixel implementation that
-		// corrupts/overlays the bitmap with the re-rendered TUI; fall back to
-		// the enlarged half-block viewer there.
-		protocol = config.ImageProtocolText
-		note = "VS Code 终端不支持可靠的 Sixel，已改用半块字符显示；用 Windows Terminal / WezTerm 运行可看原图画质"
+	static := false
+	if protocol == config.ImageProtocolSixel && !interactiveSixelSupported() {
+		// The VS Code integrated terminal renders a single sixel frame fine but
+		// cannot cope with clearing/redrawing the bitmap (its overlay survives
+		// text erases and mixes with the TUI). Keep sixel but render one static
+		// frame there, like the original viewer.
+		static = true
+		note = "VS Code 终端：静态 Sixel 预览（不支持缩放/平移，可用 +/- 缩放需在 Windows Terminal 运行）"
 	}
 	v := &imageViewer{
-		img:      img,
-		protocol: protocol,
-		note:     note,
-		cols:     maxInt(20, width),
-		rows:     maxInt(10, height),
+		img:         img,
+		protocol:    protocol,
+		note:        note,
+		staticSixel: static,
+		cols:        maxInt(20, width),
+		rows:        maxInt(10, height),
 	}
 	return tea.Exec(v, func(err error) tea.Msg {
 		logging.Info("图片查看器: tea.Exec 回调 (err=%v)", err)
@@ -59,22 +62,25 @@ type imageViewer struct {
 	img      image.Image
 	protocol string
 	note     string
-	cols     int
-	rows     int
-	in       io.Reader
-	out      io.Writer
-	errOut   io.Writer
+	// staticSixel renders one frame and waits (VS Code terminal); repeated
+	// frames would mix with its sixel overlay.
+	staticSixel bool
+	cols        int
+	rows        int
+	in          io.Reader
+	out         io.Writer
+	errOut      io.Writer
 }
 
 func (v *imageViewer) SetStdin(r io.Reader)  { v.in = r }
 func (v *imageViewer) SetStdout(w io.Writer) { v.out = w }
 func (v *imageViewer) SetStderr(w io.Writer) { v.errOut = w }
 
-// terminalSupportsSixelViewer reports whether the current terminal can render
-// a full-screen sixel image without corrupting the TUI. The VS Code integrated
-// terminal advertises sixel but its bitmap overlay survives alt-screen switches
-// and mixes with text repaints, so it uses the text viewer instead.
-func terminalSupportsSixelViewer() bool {
+// interactiveSixelSupported reports whether the current terminal can render
+// repeatedly redrawn sixel frames without corrupting the TUI. The VS Code
+// integrated terminal can show a single frame but its bitmap overlay survives
+// text erases, so it gets the static viewer instead.
+func interactiveSixelSupported() bool {
 	if os.Getenv("NEOYUNHU_FORCE_SIXEL") == "1" {
 		return true
 	}
@@ -178,6 +184,29 @@ func (v *imageViewer) runSixel() error {
 	// The hint/status line goes on the first row and the image starts below it,
 	// so a tall sixel can never paint over the hint.
 	fmt.Fprint(v.out, "\x1b[2J\x1b[H")
+
+	if v.staticSixel {
+		// Single frame (VS Code terminal): after this the bitmap must not be
+		// redrawn or cleared, otherwise its overlay mixes with the text layer.
+		status := v.note
+		if status == "" {
+			status = "静态 Sixel 预览 (Enter/q 返回)"
+		}
+		status = truncate(status, maxInt(10, v.cols-1))
+		fmt.Fprintf(v.out, "\x1b[1;1H\x1b[0m\x1b[K%s\x1b[2;1H", status)
+		if err := v.drawSixelCanvas(srcRGBA, canvasW, canvasH, fit, 0, 0); err != nil {
+			return err
+		}
+		for {
+			b, err := reader.ReadByte()
+			if err != nil {
+				return nil
+			}
+			if b == 'q' || b == 'Q' || b == '\r' || b == '\n' || b == 0x1b {
+				return nil
+			}
+		}
+	}
 
 	for {
 		v.drawSixelStatus(zoom, bounds.Dx(), bounds.Dy())

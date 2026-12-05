@@ -99,19 +99,43 @@ func TestViewImageCommand(t *testing.T) {
 	}
 }
 
-func TestTerminalSupportsSixelViewer(t *testing.T) {
+func TestInteractiveSixelSupported(t *testing.T) {
 	t.Setenv("TERM_PROGRAM", "vscode")
 	t.Setenv("NEOYUNHU_FORCE_SIXEL", "")
-	if terminalSupportsSixelViewer() {
+	if interactiveSixelSupported() {
 		t.Fatal("VS Code terminal should fall back to the text viewer")
 	}
 	t.Setenv("NEOYUNHU_FORCE_SIXEL", "1")
-	if !terminalSupportsSixelViewer() {
+	if !interactiveSixelSupported() {
 		t.Fatal("force override should enable sixel")
 	}
 	t.Setenv("NEOYUNHU_FORCE_SIXEL", "")
 	t.Setenv("TERM_PROGRAM", "Windows_Terminal")
-	if !terminalSupportsSixelViewer() {
+	if !interactiveSixelSupported() {
 		t.Fatal("non-VS Code terminals should keep sixel")
+	}
+}
+
+func TestImageViewerStaticSixelRendersOneFrame(t *testing.T) {
+	v := &imageViewer{
+		img:         testChatImage(),
+		protocol:    config.ImageProtocolSixel,
+		staticSixel: true,
+		note:        "静态预览",
+		cols:        40,
+		rows:        16,
+	}
+	var out bytes.Buffer
+	v.SetStdout(&out)
+	v.SetStdin(strings.NewReader("q"))
+	if err := v.Run(); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got := out.String()
+	if n := strings.Count(got, "\x1bPq"); n != 1 {
+		t.Fatalf("static viewer emitted %d sixel frames, want 1", n)
+	}
+	if !strings.Contains(got, "静态预览") {
+		t.Fatalf("static viewer note missing: %q", got)
 	}
 }
