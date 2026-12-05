@@ -160,6 +160,13 @@ func screenChromeAligned(width, height int, headerLeft, headerRight string, body
 		lines = append(lines, blank)
 	}
 	for _, line := range flat {
+		if strings.Contains(line, "\x1bP") {
+			// Sixel graphics line: the DCS sequence paints the image where the
+			// cursor currently is. Do not add horizontal chrome or trailing
+			// padding around it (that would draw spaces over the image).
+			lines = append(lines, line)
+			continue
+		}
 		lines = append(lines, strings.Repeat(" ", padX)+padLine(line, inner)+strings.Repeat(" ", padX))
 	}
 	for i := 0; i < bottom; i++ {

@@ -15,7 +15,8 @@ import (
 type screen int
 
 const (
-	screenLogin screen = iota
+	screenFirstRun screen = iota // 首次启动：选择图片显示方式
+	screenLogin
 	screenSplash
 	screenChat      // 主窗口：会话列表 + 聊天
 	screenContacts  // 通讯录：好友 / 群聊 / 机器人
@@ -48,6 +49,9 @@ type App struct {
 	// addingAccount is true while the login screen is adding another account.
 	addingAccount bool
 
+	// firstRunImageProtocol is the highlighted option on the first-run screen.
+	firstRunImageProtocol string
+
 	// pendingHighSurrogate buffers the first half of a UTF-16 surrogate pair
 	// delivered by the Windows console reader; the second event completes it.
 	pendingHighSurrogate rune
@@ -66,6 +70,7 @@ func New(client *api.Client, store *config.Store) *App {
 	app.home = newHomeModel(client, store.Data.Token)
 	app.contacts = newContactsModel(client, store.Data.Token)
 	app.community = newCommunityModel(client, store.Data.Token)
+	app.firstRunImageProtocol = config.ImageProtocolText
 	return app
 }
 
@@ -89,6 +94,19 @@ func autoLoginCmd(client *api.Client, token string) tea.Cmd {
 
 // Init implements tea.Model.
 func (a *App) Init() tea.Cmd {
+	protocol := a.store.Data.ImageProtocol
+	if protocol != config.ImageProtocolText && protocol != config.ImageProtocolSixel {
+		// First launch: ask how images should be drawn before anything else.
+		a.screen = screenFirstRun
+		a.firstRunImageProtocol = config.ImageProtocolText
+		return nil
+	}
+	return a.startStartup()
+}
+
+// startStartup continues the normal startup path (auto login or login screen).
+func (a *App) startStartup() tea.Cmd {
+	a.login.imageProtocol = a.store.Data.ImageProtocol
 	if a.store.Data.Token != "" {
 		a.screen = screenSplash
 		return tea.Batch(a.spinner.Tick, autoLoginCmd(a.client, a.store.Data.Token))
@@ -97,6 +115,54 @@ func (a *App) Init() tea.Cmd {
 	var cmd tea.Cmd
 	a.login, cmd = a.login.start()
 	return cmd
+}
+
+// handleFirstRunKey handles the first-run image protocol chooser.
+func (a *App) handleFirstRunKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "left", "h", "up", "k":
+		a.firstRunImageProtocol = config.ImageProtocolText
+	case "right", "l", "down", "j", "tab":
+		a.firstRunImageProtocol = config.ImageProtocolSixel
+	case "enter":
+		a.store.Data.ImageProtocol = a.firstRunImageProtocol
+		_ = a.store.Save()
+		a.login.imageProtocol = a.firstRunImageProtocol
+		return a, a.startStartup()
+	}
+	return a, nil
+}
+
+// viewFirstRun renders the first-run image protocol chooser.
+func (a *App) viewFirstRun() string {
+	width, height := screenSize(a.width, a.height)
+	lines := []string{"", "  选择图片显示方式", ""}
+	options := []struct {
+		protocol string
+		label    string
+		details  string
+	}{
+		{config.ImageProtocolText, "纯文本", "ANSI 半块字符渲染，所有终端都能用"},
+		{config.ImageProtocolSixel, "Sixel", "像素级图片，需要终端支持 sixel 协议"},
+	}
+	for _, option := range options {
+		marker := "  "
+		style := valueStyle
+		if a.firstRunImageProtocol == option.protocol {
+			marker = lipgloss.NewStyle().Foreground(colorAccent).Render("▌ ")
+			style = convSelectedStyle
+		}
+		label := padLine(option.label, 8) + option.details
+		lines = append(lines, marker+style.Render(label))
+	}
+	lines = append(lines, "",
+		hintStyle.Render("  ←/→ 切换 · Enter 确认；选择只影响图片显示，纯文本模式始终可用"))
+	return screenChrome(width, height,
+		titleAccentStyle.Render("▌ Neoyunhu"),
+		subtitleStyle.Render("首次启动"),
+		lines,
+		"←/→ 选择 · Enter 确认 · Ctrl+C 退出",
+	)
 }
 
 // Update implements tea.Model.
@@ -131,6 +197,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Manual full repaint: recovers from terminal-side ghosting or a
 			// missed resize without restarting the client.
 			return a, tea.ClearScreen
+		}
+		if a.screen == screenFirstRun {
+			return a.handleFirstRunKey(msg)
 		}
 		return a.route(msg)
 
@@ -694,6 +763,8 @@ func (a *App) View() string {
 		return a.viewTooSmall()
 	}
 	switch a.screen {
+	case screenFirstRun:
+		return a.viewFirstRun()
 	case screenSplash:
 		return a.viewSplash()
 	case screenChat:

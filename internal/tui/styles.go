@@ -187,7 +187,15 @@ func padLine(s string, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	return padDisplay(sanitizeDisplayText(s), width)
+	s = sanitizeDisplayText(s)
+	// Sixel graphics are emitted as a DCS sequence: the terminal paints pixels
+	// before any padding would be printed. Padding such a line would write
+	// spaces over the image, so leave it untouched. The renderer patch for
+	// bubbletea likewise skips truncation/erase for these lines.
+	if strings.Contains(s, "\x1bP") {
+		return s
+	}
+	return padDisplay(s, width)
 }
 
 // truncate cuts s to at most width terminal cells, appending "…" when cut.

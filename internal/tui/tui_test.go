@@ -260,7 +260,7 @@ func TestAutoLoginWithStoredToken(t *testing.T) {
 	ts := newTestServer(t)
 	store := &config.Store{
 		Path: t.TempDir() + "/config.json",
-		Data: config.Config{DeviceID: testDeviceID, Token: testToken},
+		Data: config.Config{DeviceID: testDeviceID, Token: testToken, ImageProtocol: config.ImageProtocolText},
 	}
 	client := api.New(testDeviceID)
 	client.BaseURL = ts.srv.URL
@@ -293,7 +293,7 @@ func TestExpiredTokenReturnsToLogin(t *testing.T) {
 	ts := newTestServer(t)
 	store := &config.Store{
 		Path: t.TempDir() + "/config.json",
-		Data: config.Config{DeviceID: testDeviceID, Token: "expired-token"},
+		Data: config.Config{DeviceID: testDeviceID, Token: "expired-token", ImageProtocol: config.ImageProtocolText},
 	}
 	client := api.New(testDeviceID)
 	client.BaseURL = ts.srv.URL

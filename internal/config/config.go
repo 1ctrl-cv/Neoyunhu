@@ -72,10 +72,24 @@ type Account struct {
 	UserID      string `json:"userId,omitempty"`
 }
 
+// Image protocol preferences remembered from the first-run prompt.
+const (
+	// ImageProtocolText is the default: images are drawn with ANSI half blocks,
+	// which works on every terminal.
+	ImageProtocolText = "text"
+	// ImageProtocolSixel draws images with the DEC sixel graphics protocol.
+	// Only terminals that support sixel can display them.
+	ImageProtocolSixel = "sixel"
+)
+
 // Config is the on-disk configuration.
 type Config struct {
 	Token    string `json:"token,omitempty"`
 	DeviceID string `json:"deviceId,omitempty"`
+
+	// ImageProtocol is "text" or "sixel"; empty means the first-run prompt has
+	// not been answered yet.
+	ImageProtocol string `json:"imageProtocol,omitempty"`
 
 	// Preferences remembered between runs.
 	LoginMethod string `json:"loginMethod,omitempty"` // "email" or "sms"

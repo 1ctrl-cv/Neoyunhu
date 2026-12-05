@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"image/color"
 	"image/png"
 	"os"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"neoyunhu/internal/api"
 	"neoyunhu/internal/captchaimg"
 	"neoyunhu/internal/config"
+	"neoyunhu/internal/sixel"
 )
 
 // loginMethod is the selected login tab.
@@ -75,6 +77,9 @@ type loginModel struct {
 	captcha *api.ImageCaptcha
 	capImg  image.Image
 
+	// imageProtocol is "text" or "sixel" (chosen on first launch).
+	imageProtocol string
+
 	busy     bool
 	busyText string
 	errText  string
@@ -99,6 +104,8 @@ func newLoginModel(client *api.Client, prefs config.Config) loginModel {
 		smsCode:   newTextInput("SMS code", false, 16),
 		spinner:   newSpinner(),
 		useColor:  colorEnabled(),
+
+		imageProtocol: prefs.ImageProtocol,
 	}
 	if prefs.LoginMethod == "sms" {
 		m.method = methodSMS
@@ -819,6 +826,11 @@ func (m loginModel) viewCaptcha(inner int, maxRows int) []string {
 		rule := hintStyle.Render("（图形验证码加载中…）")
 		return []string{lipgloss.PlaceHorizontal(inner, lipgloss.Center, rule)}
 	}
+	if m.imageProtocol == config.ImageProtocolSixel {
+		if lines, ok := m.viewSixelCaptcha(inner, maxRows); ok {
+			return lines
+		}
+	}
 	colsBudget := maxInt(24, inner-4)
 	rendered := captchaimg.Render(m.capImg, captchaimg.Options{
 		MaxCols: colsBudget,
@@ -838,6 +850,29 @@ func (m loginModel) viewCaptcha(inner int, maxRows int) []string {
 	box := captchaBoxStyle.Width(cols + 2).Render(rendered)
 	centered := lipgloss.PlaceHorizontal(inner, lipgloss.Center, box)
 	return strings.Split(centered, "\n")
+}
+
+// viewSixelCaptcha renders the captcha with the sixel graphics protocol. The
+// image is wrapped in DECSC/DECRC so the text cursor returns to the start of
+// the line after the DCS sequence; the remaining rows are kept blank so the
+// form below stays below the image. ok is false when encoding fails, in which
+// case the caller falls back to the text renderer.
+func (m loginModel) viewSixelCaptcha(inner, rows int) ([]string, bool) {
+	colsBudget := maxInt(24, inner-4)
+	seq, usedCols, usedRows, err := sixel.Encode(m.capImg, sixel.Options{
+		MaxCols:    colsBudget,
+		MaxRows:    rows,
+		Background: color.White,
+	})
+	if err != nil || seq == "" || usedRows > rows {
+		return nil, false
+	}
+	left := maxInt(0, (inner-usedCols)/2)
+	lines := []string{strings.Repeat(" ", left) + "\x1b7" + seq + "\x1b8"}
+	for i := 1; i < rows; i++ {
+		lines = append(lines, "")
+	}
+	return lines, true
 }
 
 // viewStatusLine renders the one-line status message (busy/error/notice).

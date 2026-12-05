@@ -56,6 +56,7 @@ internal/cache/              媒体缓存（~/.neoyunhu/cache/；下载串行化
 internal/tui/                所有界面：app 根模型、登录、聊天（mainwindow + chat_overlays）、通讯录、
                              社区、我的（home）、共享侧边栏（shell）、样式、快照测试
 internal/captchaimg/         图形验证码 → ANSI 半块字符渲染（含真实图片 fixture）
+internal/sixel/              纯 Go DEC Sixel 编码器（图形验证码的 sixel 模式）
 assets/                     应用图标源图（icon.png）与生成的多尺寸 icon.ico
 tools/build/                 跨平台全量构建器（被 scripts/build.* 调用）
 tools/winicon/               纯 Go 图标生成器（PNG → ICO + Windows .rsrc syso）
@@ -88,6 +89,13 @@ vendor/                      依赖（提交进仓库，用于离线构建）
 - 替换源图后运行 `go generate ./...`（即 `go run ./tools/winicon`）重新生成 `assets/icon.ico` 和仓库根目录的 `rsrc_windows_{386,amd64,arm64}.syso`，并一并提交；`.syso` 必须放在 `main` 包目录，文件名后缀让 Go 只在对应 Windows 目标构建时链接，Linux/macOS 构建自动忽略。
 - `tools/winicon` 是纯标准库生成器（COFF/.rsrc 写入部分派生自 MIT 许可的 [akavel/rsrc](https://github.com/akavel/rsrc)，许可见 `tools/winicon/internal/LICENSE-rsrc.txt`）；不要用 `-ldflags` 或 PE 后处理来加图标。
 - 新增/修改图标后，Windows 产物会多出 `.rsrc` 段；需要确认时可用 `debug/pe` 检查 `.rsrc` 段与 `RT_ICON`/`RT_GROUP_ICON` 资源，避免生成空图标。
+
+### Sixel 图片显示
+
+- 首次启动（配置里没有 `imageProtocol`）会先问用户选**纯文本**还是 **Sixel**；选择写入 `~/.neoyunhu/config.json` 的 `imageProtocol`（`text` / `sixel`）。默认纯文本始终可用，不要求终端支持 sixel。
+- `internal/sixel` 是纯 Go 编码器（6x6x6 调色板 + RLE）。验证码在 sixel 模式下返回带 DCS（`ESC P ... ESC \`）的行，并用 `ESC 7`/`ESC 8` 保存/恢复光标，后面补占位空行让表单排到图片下方。
+- DCS 行不能被当作普通文本处理：`padLine` 和 `screenChrome` 都会跳过含 `ESC P` 的行；另外 `vendor/github.com/charmbracelet/bubbletea/standard_renderer.go` 有本地补丁，对含 DCS 的行不做宽度截断、也不追加 erase-to-right（否则图片会被截断/擦掉）。`go mod vendor` 会覆盖该补丁，升级 Bubble Tea 时要重新应用。
+- 纯文本模式的渲染路径（`captchaimg.Render`）和快照测试保持不变，sixel 只影响选择 sixel 的用户。
 
 ### Windows / Console Host 兼容
 

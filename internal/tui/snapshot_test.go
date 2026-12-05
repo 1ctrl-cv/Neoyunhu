@@ -139,7 +139,7 @@ func TestViewSnapshots(t *testing.T) {
 	// Startup splash while validating a stored token.
 	store := &config.Store{
 		Path: t.TempDir() + "/config.json",
-		Data: config.Config{DeviceID: testDeviceID, Token: testToken},
+		Data: config.Config{DeviceID: testDeviceID, Token: testToken, ImageProtocol: config.ImageProtocolText},
 	}
 	client := api.New(testDeviceID)
 	client.BaseURL = ts.srv.URL

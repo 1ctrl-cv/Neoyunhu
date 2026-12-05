@@ -656,7 +656,7 @@ func newTestApp(t *testing.T, ts *testServer) (*App, *config.Store) {
 	t.Helper()
 	store := &config.Store{
 		Path: filepath.Join(t.TempDir(), "config.json"),
-		Data: config.Config{DeviceID: testDeviceID},
+		Data: config.Config{DeviceID: testDeviceID, ImageProtocol: config.ImageProtocolText},
 	}
 	client := api.New(testDeviceID)
 	client.BaseURL = ts.srv.URL

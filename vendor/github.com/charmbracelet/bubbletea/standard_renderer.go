@@ -230,6 +230,12 @@ func (r *standardRenderer) flush() {
 
 		line := newLines[i]
 
+		// Local patch: sixel graphics are embedded as DCS sequences. Their
+		// printed width is zero but they paint pixels, so truncating the line or
+		// appending an erase-to-right sequence here would corrupt the image
+		// (and erase it on some terminals). Write such lines verbatim.
+		isSixel := strings.Contains(line, "\x1bP")
+
 		// Truncate lines wider than the width of the window to avoid
 		// wrapping, which will mess up rendering. If we don't have the
 		// width of the window this will be ignored.
@@ -237,11 +243,11 @@ func (r *standardRenderer) flush() {
 		// Note that on Windows we only get the width of the window on
 		// program initialization, so after a resize this won't perform
 		// correctly (signal SIGWINCH is not supported on Windows).
-		if r.width > 0 {
+		if r.width > 0 && !isSixel {
 			line = ansi.Truncate(line, r.width, "")
 		}
 
-		if ansi.StringWidth(line) < r.width {
+		if !isSixel && ansi.StringWidth(line) < r.width {
 			// We only erase the rest of the line when the line is shorter than
 			// the width of the terminal. When the cursor reaches the end of
 			// the line, any escape sequences that follow will only affect the
