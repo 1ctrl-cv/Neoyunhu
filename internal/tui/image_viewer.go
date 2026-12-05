@@ -65,12 +65,19 @@ func (v *imageViewer) Run() error {
 	}
 	logging.Info("图片查看器: Run 开始 (protocol=%s)", v.protocol)
 	defer func() {
-		// Clear the normal screen and let the terminal consume the sixel data
-		// before Bubble Tea re-enters the alt screen. Without this some
-		// terminals keep processing a large sixel image and appear frozen
-		// right after the viewer exits.
-		fmt.Fprint(v.out, "\x1b[0m\x1b[2J\x1b[H\x1b[?25h")
-		time.Sleep(80 * time.Millisecond)
+		// Terminals such as the VS Code integrated terminal keep a sixel
+		// bitmap in an overlay that is not tied to the normal/alt screen
+		// buffers: erasing the text cells leaves the old image visible and the
+		// next Bubble Tea repaint mixes text with image pixels. A full
+		// terminal reset (RIS) clears the graphics overlay as well; wait a
+		// moment so the terminal finishes the reset before the TUI returns.
+		if v.protocol == config.ImageProtocolSixel {
+			// RIS also clears sixel graphics layers that survive ED.
+			fmt.Fprint(v.out, "\x1b[0m\x1b[2J\x1b[3J\x1b[H\x1b[?25h\x1bc")
+		} else {
+			fmt.Fprint(v.out, "\x1b[0m\x1b[2J\x1b[H\x1b[?25h")
+		}
+		time.Sleep(120 * time.Millisecond)
 		logging.Info("图片查看器: Run 结束")
 	}()
 	// Never address rows/cols beyond the real terminal: writing the status line
