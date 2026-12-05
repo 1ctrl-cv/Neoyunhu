@@ -601,29 +601,7 @@ func encodeWithPalette(pixels []uint8, w, h int, pal []color.RGBA) string {
 			if !bandUsed[i] {
 				continue
 			}
-			fmt.Fprintf(&b, "#%d", i)
-			m := masks[i]
-			runChar := byte(0)
-			runLen := 0
-			flush := func() {
-				if runLen == 0 {
-					return
-				}
-				writeRepeat(&b, runChar, runLen)
-				runLen = 0
-			}
-			for x := minX[i]; x <= maxX[i]; x++ {
-				ch := byte('?') + m[x]
-				if runLen > 0 && ch == runChar {
-					runLen++
-					continue
-				}
-				flush()
-				runChar = ch
-				runLen = 1
-			}
-			flush()
-			b.WriteByte('$') // graphics carriage return
+			encodeColorLine(&b, i, masks[i], minX[i], maxX[i])
 		}
 		b.WriteByte('-') // graphics newline (next 6-pixel band)
 	}
@@ -631,6 +609,37 @@ func encodeWithPalette(pixels []uint8, w, h int, pal []color.RGBA) string {
 	return b.String()
 }
 
+// encodeColorLine writes one sixel colour line for a 6-pixel band. The leading
+// '?' characters are required: sixel chars address columns starting at 0, so
+// skipping the empty columns before minX would shift every pixel of this
+// colour left (this was the cause of the garbled viewer image).
+func encodeColorLine(b *strings.Builder, colorIndex int, mask []byte, minX, maxX int) {
+	fmt.Fprintf(b, "#%d", colorIndex)
+	if minX > 0 {
+		writeRepeat(b, '?', minX)
+	}
+	runChar := byte(0)
+	runLen := 0
+	flush := func() {
+		if runLen == 0 {
+			return
+		}
+		writeRepeat(b, runChar, runLen)
+		runLen = 0
+	}
+	for x := minX; x <= maxX; x++ {
+		ch := byte('?') + mask[x]
+		if runLen > 0 && ch == runChar {
+			runLen++
+			continue
+		}
+		flush()
+		runChar = ch
+		runLen = 1
+	}
+	flush()
+	b.WriteByte('$') // graphics carriage return
+}
 func writeRepeat(b *strings.Builder, ch byte, n int) {
 	for n > 0 {
 		if n <= 255 {

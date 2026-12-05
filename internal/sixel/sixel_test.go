@@ -125,3 +125,16 @@ func TestEncodeNativePaletteLimit(t *testing.T) {
 		t.Fatalf("emitted %d color registers, want <= 256", len(defs))
 	}
 }
+
+func TestEncodeColorLinePadsColumns(t *testing.T) {
+	mask := make([]byte, 10)
+	mask[9] = 1 // one pixel set in the last column
+	var b strings.Builder
+	encodeColorLine(&b, 7, mask, 9, 9)
+	got := b.String()
+	// 9 empty columns must be emitted before the pixel, otherwise the colour
+	// would be shifted nine columns to the left.
+	if !strings.HasPrefix(got, "#7!9?@$") {
+		t.Fatalf("color line = %q, want leading padding then the pixel", got)
+	}
+}

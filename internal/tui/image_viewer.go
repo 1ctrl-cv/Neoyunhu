@@ -10,7 +10,6 @@ import (
 	"math"
 	"os"
 	"runtime"
-	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -33,23 +32,11 @@ type imageViewDoneMsg struct{ err error }
 // never drawn inside the scrolling message frame (which cannot repaint sixel
 // bitmaps reliably).
 func viewImageCommand(img image.Image, protocol string, width, height int) tea.Cmd {
-	note := ""
-	static := false
-	if protocol == config.ImageProtocolSixel && !interactiveSixelSupported() {
-		// The VS Code integrated terminal renders a single sixel frame fine but
-		// cannot cope with clearing/redrawing the bitmap (its overlay survives
-		// text erases and mixes with the TUI). Keep sixel but render one static
-		// frame there, like the original viewer.
-		static = true
-		note = "VS Code 终端：静态 Sixel 预览（不支持缩放/平移，可用 +/- 缩放需在 Windows Terminal 运行）"
-	}
 	v := &imageViewer{
-		img:         img,
-		protocol:    protocol,
-		note:        note,
-		staticSixel: static,
-		cols:        maxInt(20, width),
-		rows:        maxInt(10, height),
+		img:      img,
+		protocol: protocol,
+		cols:     maxInt(20, width),
+		rows:     maxInt(10, height),
 	}
 	return tea.Exec(v, func(err error) tea.Msg {
 		logging.Info("图片查看器: tea.Exec 回调 (err=%v)", err)
@@ -62,33 +49,16 @@ type imageViewer struct {
 	img      image.Image
 	protocol string
 	note     string
-	// staticSixel renders one frame and waits (VS Code terminal); repeated
-	// frames would mix with its sixel overlay.
-	staticSixel bool
-	cols        int
-	rows        int
-	in          io.Reader
-	out         io.Writer
-	errOut      io.Writer
+	cols     int
+	rows     int
+	in       io.Reader
+	out      io.Writer
+	errOut   io.Writer
 }
 
 func (v *imageViewer) SetStdin(r io.Reader)  { v.in = r }
 func (v *imageViewer) SetStdout(w io.Writer) { v.out = w }
 func (v *imageViewer) SetStderr(w io.Writer) { v.errOut = w }
-
-// interactiveSixelSupported reports whether the current terminal can render
-// repeatedly redrawn sixel frames without corrupting the TUI. The VS Code
-// integrated terminal can show a single frame but its bitmap overlay survives
-// text erases, so it gets the static viewer instead.
-func interactiveSixelSupported() bool {
-	if os.Getenv("NEOYUNHU_FORCE_SIXEL") == "1" {
-		return true
-	}
-	if strings.EqualFold(os.Getenv("TERM_PROGRAM"), "vscode") {
-		return false
-	}
-	return true
-}
 
 func (v *imageViewer) Run() error {
 	if v.out == nil {
@@ -96,19 +66,10 @@ func (v *imageViewer) Run() error {
 	}
 	logging.Info("图片查看器: Run 开始 (protocol=%s)", v.protocol)
 	defer func() {
-		// Terminals such as the VS Code integrated terminal keep a sixel
-		// bitmap in an overlay that is not tied to the normal/alt screen
-		// buffers: erasing the text cells leaves the old image visible and the
-		// next Bubble Tea repaint mixes text with image pixels. A full
-		// terminal reset (RIS) clears the graphics overlay as well; wait a
-		// moment so the terminal finishes the reset before the TUI returns.
-		if v.protocol == config.ImageProtocolSixel {
-			// RIS also clears sixel graphics layers that survive ED.
-			fmt.Fprint(v.out, "\x1b[0m\x1b[2J\x1b[3J\x1b[H\x1b[?25h\x1bc")
-		} else {
-			fmt.Fprint(v.out, "\x1b[0m\x1b[2J\x1b[H\x1b[?25h")
-		}
-		time.Sleep(120 * time.Millisecond)
+		// Clear the screen and give the terminal a moment to consume the last
+		// sixel frame before Bubble Tea re-enters the alt screen.
+		fmt.Fprint(v.out, "\x1b[0m\x1b[2J\x1b[H\x1b[?25h")
+		time.Sleep(80 * time.Millisecond)
 		logging.Info("图片查看器: Run 结束")
 	}()
 	// Never address rows/cols beyond the real terminal: writing the status line
@@ -187,29 +148,6 @@ func (v *imageViewer) runSixel() error {
 	// The hint/status line goes on the first row and the image starts below it,
 	// so a tall sixel can never paint over the hint.
 	fmt.Fprint(v.out, "\x1b[2J\x1b[H")
-
-	if v.staticSixel {
-		// Single frame (VS Code terminal): after this the bitmap must not be
-		// redrawn or cleared, otherwise its overlay mixes with the text layer.
-		status := v.note
-		if status == "" {
-			status = "静态 Sixel 预览 (Enter/q 返回)"
-		}
-		status = truncate(status, maxInt(10, v.cols-1))
-		fmt.Fprintf(v.out, "\x1b[1;1H\x1b[0m\x1b[K%s\x1b[2;1H", status)
-		if err := v.drawSixelCanvas(srcRGBA, pal, canvasW, canvasH, fit, 0, 0); err != nil {
-			return err
-		}
-		for {
-			b, err := reader.ReadByte()
-			if err != nil {
-				return nil
-			}
-			if b == 'q' || b == 'Q' || b == '\r' || b == '\n' || b == 0x1b {
-				return nil
-			}
-		}
-	}
 
 	for {
 		v.drawSixelStatus(zoom, bounds.Dx(), bounds.Dy())
