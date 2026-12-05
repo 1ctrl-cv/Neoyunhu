@@ -136,7 +136,7 @@ func (v *imageViewer) runSixel() error {
 	}
 	cellW, cellH := sixelCellSize()
 	canvasW := v.cols * cellW
-	canvasH := maxInt(6, v.rows-2) * cellH
+	canvasH := maxInt(6, v.rows-3) * cellH
 	logging.Info("图片查看器: 画布 %dx%d 像素 (单元格 %dx%d, 字符网格 %dx%d)", canvasW, canvasH, cellW, cellH, v.cols, v.rows)
 
 	fit := math.Min(float64(canvasW)/srcW, float64(canvasH)/srcH)
@@ -144,12 +144,15 @@ func (v *imageViewer) runSixel() error {
 	var panX, panY float64
 	reader := bufio.NewReader(v.stdin())
 	srcRGBA := toRGBAImage(v.img)
+	// The hint/status line goes on the first row and the image starts below it,
+	// so a tall sixel can never paint over the hint.
+	fmt.Fprint(v.out, "\x1b[2J\x1b[H")
 
 	for {
+		v.drawSixelStatus(zoom, bounds.Dx(), bounds.Dy())
 		if err := v.drawSixelCanvas(srcRGBA, canvasW, canvasH, fit*zoom, panX, panY); err != nil {
 			return err
 		}
-		v.drawSixelStatus(zoom, bounds.Dx(), bounds.Dy())
 
 		// Process the keys that are already buffered before drawing again: a
 		// burst of key repeats should not enqueue one (slow) sixel repaint per
@@ -226,7 +229,10 @@ func handleViewerKey(b byte, reader *bufio.Reader, zoom, panX, panY float64) (qu
 // a background stdin reader (which then steals input from Bubble Tea).
 func sixelCellSize() (width, height int) {
 	if runtime.GOOS == "windows" {
-		return 10, 20
+		// Width 10 matches the Windows Terminal sixel virtual cell; keep the
+		// height conservative (16 instead of 20) so the canvas cannot grow
+		// taller than the real text area and cover the status line.
+		return 10, 16
 	}
 	return 8, 16
 }
@@ -312,7 +318,7 @@ func (v *imageViewer) drawSixelCanvas(src *image.RGBA, canvasW, canvasH int, sca
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(v.out, "\x1b[2J\x1b[H\x1b7")
+	fmt.Fprint(v.out, "\x1b7")
 	fmt.Fprint(v.out, seq)
 	fmt.Fprint(v.out, "\x1b8")
 	return nil
@@ -367,7 +373,7 @@ func (v *imageViewer) drawSixelStatus(zoom float64, imgW, imgH int) {
 	status := fmt.Sprintf("缩放 %.0f%% · 图像 %dx%d · 方向键/hjkl 移动视口 · +/- 缩放 · 0 重置 · q/Enter 返回",
 		zoom*100, imgW, imgH)
 	status = truncate(status, maxInt(10, v.cols-1))
-	fmt.Fprintf(v.out, "\x1b[%d;1H\x1b[0m\x1b[K%s", v.rows, status)
+	fmt.Fprintf(v.out, "\x1b[1;1H\x1b[0m\x1b[K%s\x1b[2;1H", status)
 }
 
 func (v *imageViewer) stdin() io.Reader {
