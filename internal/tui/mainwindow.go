@@ -340,6 +340,8 @@ func (m mainWindowModel) Update(msg tea.Msg) (mainWindowModel, tea.Cmd) {
 		merged := mergeLoadedMessages(msg.messages, m.messages[msg.chatID])
 		m.messages[msg.chatID] = merged
 		m.invalidateMessageLines()
+		// A reload is a good opportunity to retry images that failed earlier.
+		m.chatImageFailed = map[string]bool{}
 		m.msgHasMore[msg.chatID] = len(msg.messages) >= chatHistoryPageSize
 		if conv := m.selectedConv(); conv != nil && conv.ChatID == msg.chatID {
 			m.errText = ""

@@ -16,6 +16,7 @@ import (
 	"neoyunhu/internal/cache"
 	"neoyunhu/internal/captchaimg"
 	"neoyunhu/internal/config"
+	"neoyunhu/internal/logging"
 	"neoyunhu/internal/sixel"
 )
 
@@ -112,18 +113,22 @@ func loadChatImageCommand(url string) tea.Cmd {
 			var err error
 			path, err = cache.DownloadToCache(ctx, nil, url, false)
 			if err != nil {
+				logging.Error("聊天图片下载失败: %v", err)
 				return chatImageLoadedMsg{url: url, err: err}
 			}
 		}
 		f, err := os.Open(path)
 		if err != nil {
+			logging.Error("聊天图片打开失败: %v", err)
 			return chatImageLoadedMsg{url: url, err: err}
 		}
 		defer f.Close()
-		img, _, err := image.Decode(f)
+		img, format, err := image.Decode(f)
 		if err != nil {
+			logging.Error("聊天图片解码失败: %v", err)
 			return chatImageLoadedMsg{url: url, err: err}
 		}
+		_ = format
 		return chatImageLoadedMsg{url: url, img: downscaleChatImage(img, 1200)}
 	}
 }

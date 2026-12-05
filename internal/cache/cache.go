@@ -148,6 +148,7 @@ func DownloadToCache(ctx context.Context, client *http.Client, rawURL string, vi
 	if err != nil {
 		return "", fmt.Errorf("创建下载请求失败: %w", err)
 	}
+	applyMediaHeaders(req)
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("下载媒体失败: %w", err)
@@ -195,6 +196,31 @@ func DownloadToCache(ctx context.Context, client *http.Client, rawURL string, vi
 	cleanup = false
 	PruneAsync(DefaultMaxBytes)
 	return path, nil
+}
+
+// applyMediaHeaders sets the headers the Yunhu media CDN expects. Without a
+// browser Referer chat-img.jwznb.com answers 403 (the official web client sends
+// one), so media downloads must look like requests from the web client.
+func applyMediaHeaders(req *http.Request) {
+	req.Header.Set("User-Agent", "Neoyunhu/0.2")
+	if mediaHostNeedsReferer(req.URL.Hostname()) {
+		req.Header.Set("Referer", "https://chat.yhchat.com/")
+	}
+}
+
+// mediaHostNeedsReferer reports whether a media host is one of the Yunhu CDN
+// hosts that reject requests without a Referer.
+func mediaHostNeedsReferer(host string) bool {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if host == "" {
+		return false
+	}
+	for _, suffix := range []string{"jwznb.com", "yhchat.com", "jwzhd.com"} {
+		if host == suffix || strings.HasSuffix(host, "."+suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 // secureHTTPClient clones client so redirects are validated against the same
