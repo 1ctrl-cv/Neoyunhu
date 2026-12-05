@@ -8,7 +8,7 @@ import (
 	"io"
 	"math"
 	"os"
-	"time"
+	"runtime"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/term"
@@ -109,22 +109,12 @@ func (v *imageViewer) runSixel() error {
 	}
 
 	stdin := os.Stdin
-	stream := newKeyStream(v.stdin())
-	cellW, cellH := 8, 16
 	if term.IsTerminal(stdin.Fd()) {
 		if state, err := term.MakeRaw(stdin.Fd()); err == nil {
 			defer func() { _ = term.Restore(stdin.Fd(), state) }()
-			if w, h, ok := probeCellSize(v.out, stream); ok {
-				cellW, cellH = w, h
-			}
 		}
 	}
-	if cellW <= 0 || cellH <= 0 {
-		cellW, cellH = 8, 16
-	}
-	// Windows Terminal reports its sixel "virtual cell" (10x20) through CSI 16 t,
-	// so the canvas covers the whole text area instead of leaving black margins.
-	// Other terminals report their real cell size.
+	cellW, cellH := sixelCellSize()
 	canvasW := v.cols * cellW
 	canvasH := maxInt(6, v.rows-2) * cellH
 	logging.Info("图片查看器: 画布 %dx%d 像素 (单元格 %dx%d, 字符网格 %dx%d)", canvasW, canvasH, cellW, cellH, v.cols, v.rows)
@@ -132,6 +122,7 @@ func (v *imageViewer) runSixel() error {
 	fit := math.Min(float64(canvasW)/srcW, float64(canvasH)/srcH)
 	zoom := 1.0
 	var panX, panY float64
+	reader := bufio.NewReader(v.stdin())
 
 	for {
 		if err := v.drawSixelCanvas(canvasW, canvasH, fit*zoom, panX, panY); err != nil {
@@ -139,145 +130,92 @@ func (v *imageViewer) runSixel() error {
 		}
 		v.drawSixelStatus(zoom, bounds.Dx(), bounds.Dy())
 
-		b, ok := stream.next(0)
-		if !ok {
-			return nil
-		}
-		switch b {
-		case 'q', 'Q', '\r', '\n':
-			return nil
-		case '+', '=':
-			zoom = math.Min(8, zoom*1.25)
-		case '-', '_':
-			zoom = math.Max(0.2, zoom/1.25)
-		case '0':
-			zoom, panX, panY = 1, 0, 0
-		case 'h', 'a':
-			panX -= 32
-		case 'l', 'd':
-			panX += 32
-		case 'k', 'w':
-			panY -= 32
-		case 'j', 's':
-			panY += 32
-		case 0x1b:
-			// Arrow keys arrive as ESC [ A/B/C/D. Other escape sequences (for
-			// example a late cell-size response) are ignored; a lone ESC exits.
-			next, ok := stream.next(120 * time.Millisecond)
-			if !ok {
-				return nil
-			}
-			if next != '[' {
-				continue
-			}
-			dir, ok := stream.next(120 * time.Millisecond)
-			if !ok {
-				continue
-			}
-			switch dir {
-			case 'A':
-				panY -= 32
-			case 'B':
-				panY += 32
-			case 'C':
-				panX += 32
-			case 'D':
-				panX -= 32
-			}
-		}
-	}
-}
-
-// keyStream reads terminal bytes on a goroutine so the viewer can wait for
-// optional escape-sequence responses with a timeout while still supporting
-// blocking key input.
-type keyStream struct {
-	ch chan byte
-}
-
-func newKeyStream(r io.Reader) *keyStream {
-	k := &keyStream{ch: make(chan byte, 256)}
-	go func() {
-		reader := bufio.NewReader(r)
+		// Process the keys that are already buffered before drawing again: a
+		// burst of key repeats should not enqueue one (slow) sixel repaint per
+		// byte. Input is read synchronously, so no background reader survives
+		// the viewer and steals keys from Bubble Tea afterwards.
 		for {
 			b, err := reader.ReadByte()
 			if err != nil {
-				close(k.ch)
-				return
+				return nil
 			}
-			k.ch <- b
+			quit, nzoom, npanX, npanY := handleViewerKey(b, reader, zoom, panX, panY)
+			zoom, panX, panY = nzoom, npanX, npanY
+			if quit {
+				return nil
+			}
+			if reader.Buffered() == 0 {
+				break
+			}
 		}
-	}()
-	return k
+	}
 }
 
-// next returns the next byte; with timeout <= 0 it blocks until input or EOF.
-func (k *keyStream) next(timeout time.Duration) (byte, bool) {
-	if timeout <= 0 {
-		b, ok := <-k.ch
-		return b, ok
+// handleViewerKey applies one key. It returns quit=true when the viewer should
+// close.
+func handleViewerKey(b byte, reader *bufio.Reader, zoom, panX, panY float64) (quit bool, nextZoom, nextPanX, nextPanY float64) {
+	nextZoom, nextPanX, nextPanY = zoom, panX, panY
+	switch b {
+	case 'q', 'Q', '\r', '\n':
+		return true, zoom, panX, panY
+	case '+', '=':
+		nextZoom = math.Min(8, zoom*1.25)
+	case '-', '_':
+		nextZoom = math.Max(0.2, zoom/1.25)
+	case '0':
+		nextZoom, nextPanX, nextPanY = 1, 0, 0
+	case 'h', 'a':
+		nextPanX -= 32
+	case 'l', 'd':
+		nextPanX += 32
+	case 'k', 'w':
+		nextPanY -= 32
+	case 'j', 's':
+		nextPanY += 32
+	case 0x1b:
+		// Arrow keys arrive as ESC [ A/B/C/D. Read the sequence synchronously;
+		// a lone ESC waits for the next key instead of leaving a background
+		// reader that would steal input after exit.
+		next, ok := readByteBlocking(reader)
+		if !ok || next != '[' {
+			return false, nextZoom, nextPanX, nextPanY
+		}
+		dir, ok := readByteBlocking(reader)
+		if !ok {
+			return false, nextZoom, nextPanX, nextPanY
+		}
+		switch dir {
+		case 'A':
+			nextPanY -= 32
+		case 'B':
+			nextPanY += 32
+		case 'C':
+			nextPanX += 32
+		case 'D':
+			nextPanX -= 32
+		}
 	}
-	select {
-	case b, ok := <-k.ch:
-		return b, ok
-	case <-time.After(timeout):
+	return false, nextZoom, nextPanX, nextPanY
+}
+
+// sixelCellSize returns the pixel size Windows Terminal and other sixel
+// terminals use for one sixel "virtual cell". Windows Terminal always reports
+// 10x20 through CSI 16 t but does not reliably expose the response to this
+// program; using the known size directly avoids a startup probe that would need
+// a background stdin reader (which then steals input from Bubble Tea).
+func sixelCellSize() (width, height int) {
+	if runtime.GOOS == "windows" {
+		return 10, 20
+	}
+	return 8, 16
+}
+
+func readByteBlocking(reader *bufio.Reader) (byte, bool) {
+	b, err := reader.ReadByte()
+	if err != nil {
 		return 0, false
 	}
-}
-
-// probeCellSize asks the terminal for its character cell size (CSI 16 t,
-// response CSI 6 ; height ; width t). Windows Terminal answers with its sixel
-// virtual cell size (10x20); most other sixel terminals answer with the real
-// cell size. ok is false when the terminal does not answer.
-func probeCellSize(out io.Writer, stream *keyStream) (width, height int, ok bool) {
-	fmt.Fprint(out, "\x1b[16t")
-	buf := make([]byte, 0, 32)
-	deadline := time.Now().Add(300 * time.Millisecond)
-	for time.Now().Before(deadline) {
-		b, got := stream.next(time.Until(deadline))
-		if !got {
-			break
-		}
-		buf = append(buf, b)
-		if w, h, parsed := parseCellSizeResponse(buf); parsed {
-			return w, h, true
-		}
-		if len(buf) > 64 {
-			break
-		}
-	}
-	return 0, 0, false
-}
-
-// parseCellSizeResponse parses CSI 6 ; height ; width t from accumulated bytes.
-func parseCellSizeResponse(buf []byte) (width, height int, ok bool) {
-	for i := 0; i+3 < len(buf); i++ {
-		if buf[i] != 0x1b || buf[i+1] != '[' || buf[i+2] != '6' || buf[i+3] != ';' {
-			continue
-		}
-		j := i + 4
-		h, n1 := parseDec(buf[j:])
-		if n1 == 0 || j+n1 >= len(buf) || buf[j+n1] != ';' {
-			continue
-		}
-		w, n2 := parseDec(buf[j+n1+1:])
-		if n2 == 0 || j+n1+1+n2 >= len(buf) || buf[j+n1+1+n2] != 't' {
-			continue
-		}
-		if w > 0 && h > 0 {
-			return w, h, true
-		}
-	}
-	return 0, 0, false
-}
-
-func parseDec(b []byte) (int, int) {
-	n := 0
-	i := 0
-	for ; i < len(b) && b[i] >= '0' && b[i] <= '9'; i++ {
-		n = n*10 + int(b[i]-'0')
-	}
-	return n, i
+	return b, true
 }
 
 // drawSixelCanvas paints the visible window of the image into a black canvas

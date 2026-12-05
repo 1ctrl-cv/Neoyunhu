@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bufio"
 	"bytes"
 	"strings"
 	"testing"
@@ -53,22 +54,39 @@ func TestImageViewerSixelRendersAndQuits(t *testing.T) {
 	}
 }
 
-func TestImageViewerSixelZoomAndPan(t *testing.T) {
-	v := &imageViewer{
-		img:      testChatImage(),
-		protocol: config.ImageProtocolSixel,
-		cols:     40,
-		rows:     16,
+func TestImageViewerSixelViewerKeys(t *testing.T) {
+	reader := bufio.NewReader(strings.NewReader(""))
+	quit, zoom, panX, panY := handleViewerKey('+', reader, 1, 0, 0)
+	if quit || zoom <= 1 {
+		t.Fatalf("zoom in: quit=%v zoom=%v", quit, zoom)
 	}
-	var out bytes.Buffer
-	v.SetStdout(&out)
-	// zoom in, pan right, then quit: multiple frames must be rendered.
-	v.SetStdin(strings.NewReader("+lq"))
-	if err := v.Run(); err != nil {
-		t.Fatalf("Run: %v", err)
+	quit, zoom, panX, panY = handleViewerKey('-', reader, zoom, panX, panY)
+	if quit || zoom != 1 {
+		t.Fatalf("zoom out: quit=%v zoom=%v", quit, zoom)
 	}
-	if n := strings.Count(out.String(), "\x1bPq"); n < 3 {
-		t.Fatalf("rendered %d frames, want >= 3", n)
+	quit, zoom, panX, panY = handleViewerKey('l', reader, zoom, panX, panY)
+	if quit || panX <= 0 {
+		t.Fatalf("pan right: quit=%v panX=%v", quit, panX)
+	}
+	quit, zoom, panX, panY = handleViewerKey('k', reader, zoom, panX, panY)
+	if quit || panY >= 0 {
+		t.Fatalf("pan up: quit=%v panY=%v", quit, panY)
+	}
+	quit, zoom, panX, panY = handleViewerKey('0', reader, zoom, panX, panY)
+	if quit || zoom != 1 || panX != 0 || panY != 0 {
+		t.Fatalf("reset: quit=%v zoom=%v pan=%v,%v", quit, zoom, panX, panY)
+	}
+
+	// Arrow keys: ESC [ D moves left.
+	reader = bufio.NewReader(strings.NewReader("[D"))
+	quit, _, panX, _ = handleViewerKey(0x1b, reader, 1, 0, 0)
+	if quit || panX >= 0 {
+		t.Fatalf("arrow left: quit=%v panX=%v", quit, panX)
+	}
+	// q quits.
+	reader = bufio.NewReader(strings.NewReader(""))
+	if quit, _, _, _ := handleViewerKey('q', reader, 1, 0, 0); !quit {
+		t.Fatal("q should quit")
 	}
 }
 
@@ -78,31 +96,5 @@ func TestViewImageCommand(t *testing.T) {
 	}
 	if cmd := viewImageCommand(testChatImage(), config.ImageProtocolSixel, 80, 24); cmd == nil {
 		t.Fatal("viewImageCommand returned nil")
-	}
-}
-
-func TestParseCellSizeResponse(t *testing.T) {
-	w, h, ok := parseCellSizeResponse([]byte("\x1b[6;20;10t"))
-	if !ok || w != 10 || h != 20 {
-		t.Fatalf("parse = %d,%d,%v want 10,20,true", w, h, ok)
-	}
-	// Junk around the response is fine; incomplete responses are rejected.
-	if _, _, ok := parseCellSizeResponse([]byte("\x1b[6;20;")); ok {
-		t.Fatal("incomplete response should not parse")
-	}
-	buf := []byte("\x1b[?25h\x1b[6;33;17t")
-	if w, h, ok := parseCellSizeResponse(buf); !ok || w != 17 || h != 33 {
-		t.Fatalf("parse with prefix = %d,%d,%v", w, h, ok)
-	}
-}
-
-func TestProbeCellSizeWithoutResponse(t *testing.T) {
-	stream := newKeyStream(strings.NewReader(""))
-	var out bytes.Buffer
-	if _, _, ok := probeCellSize(&out, stream); ok {
-		t.Fatal("probe should fail without a terminal response")
-	}
-	if !strings.Contains(out.String(), "\x1b[16t") {
-		t.Fatalf("probe did not send the query: %q", out.String())
 	}
 }
