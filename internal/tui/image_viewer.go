@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"runtime"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -32,9 +33,18 @@ type imageViewDoneMsg struct{ err error }
 // never drawn inside the scrolling message frame (which cannot repaint sixel
 // bitmaps reliably).
 func viewImageCommand(img image.Image, protocol string, width, height int) tea.Cmd {
+	note := ""
+	if protocol == config.ImageProtocolSixel && !terminalSupportsSixelViewer() {
+		// The VS Code integrated terminal has a sixel implementation that
+		// corrupts/overlays the bitmap with the re-rendered TUI; fall back to
+		// the enlarged half-block viewer there.
+		protocol = config.ImageProtocolText
+		note = "VS Code 终端不支持可靠的 Sixel，已改用半块字符显示；用 Windows Terminal / WezTerm 运行可看原图画质"
+	}
 	v := &imageViewer{
 		img:      img,
 		protocol: protocol,
+		note:     note,
 		cols:     maxInt(20, width),
 		rows:     maxInt(10, height),
 	}
@@ -48,6 +58,7 @@ func viewImageCommand(img image.Image, protocol string, width, height int) tea.C
 type imageViewer struct {
 	img      image.Image
 	protocol string
+	note     string
 	cols     int
 	rows     int
 	in       io.Reader
@@ -58,6 +69,20 @@ type imageViewer struct {
 func (v *imageViewer) SetStdin(r io.Reader)  { v.in = r }
 func (v *imageViewer) SetStdout(w io.Writer) { v.out = w }
 func (v *imageViewer) SetStderr(w io.Writer) { v.errOut = w }
+
+// terminalSupportsSixelViewer reports whether the current terminal can render
+// a full-screen sixel image without corrupting the TUI. The VS Code integrated
+// terminal advertises sixel but its bitmap overlay survives alt-screen switches
+// and mixes with text repaints, so it uses the text viewer instead.
+func terminalSupportsSixelViewer() bool {
+	if os.Getenv("NEOYUNHU_FORCE_SIXEL") == "1" {
+		return true
+	}
+	if strings.EqualFold(os.Getenv("TERM_PROGRAM"), "vscode") {
+		return false
+	}
+	return true
+}
 
 func (v *imageViewer) Run() error {
 	if v.out == nil {
@@ -111,7 +136,13 @@ func (v *imageViewer) runText() error {
 			fmt.Fprint(v.out, line+"\r\n")
 		}
 	}
-	fmt.Fprintf(v.out, "\x1b[%d;1H\x1b[0m纯文本模式不支持缩放 · 按 Enter 返回聊天", v.rows)
+	status := "纯文本模式不支持缩放"
+	if v.note != "" {
+		status = v.note
+	}
+	status = truncate(status, maxInt(10, v.cols-1))
+	fmt.Fprintf(v.out, "\x1b[%d;1H\x1b[0m\x1b[K%s", maxInt(1, v.rows-1), status)
+	fmt.Fprintf(v.out, "\x1b[%d;1H\x1b[0m按 Enter 返回聊天", v.rows)
 	reader := bufio.NewReader(v.stdin())
 	_, _ = reader.ReadString('\n')
 	return nil
