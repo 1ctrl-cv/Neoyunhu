@@ -10,7 +10,7 @@ package tui
 // Plain `go build` keeps the development defaults below.
 var (
 	// Version is the application version shown by `neoyunhu -version`.
-	Version = "0.2.0-dev"
+	Version = "0.3.0-dev"
 	// Commit is the git commit the binary was built from.
 	Commit = "unknown"
 	// BuildTime is the UTC timestamp of the build.

@@ -29,7 +29,7 @@ const appName = "neoyunhu"
 // release tag. It must stay in sync with internal/tui/version.go (enforced by
 // TestDevBaseVersionMatchesTUI); after publishing vX.Y.Z bump it to the next
 // planned development version.
-const devBaseVersion = "0.2.0-dev"
+const devBaseVersion = "0.3.0-dev"
 
 // options holds the command line configuration.
 type options struct {

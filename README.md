@@ -92,7 +92,7 @@ pwsh -File scripts\build.ps1
 
 | 参数 | 说明 |
 | --- | --- |
-| `-version <版本>` | 指定版本号（默认取 git tag，否则 `0.1.0-dev+<commit>`） |
+| `-version <版本>` | 指定版本号（默认取 git tag，否则 `0.3.0-dev+<commit>`） |
 | `-out <目录>` | 输出目录（默认仓库下 `dist/`） |
 | `-targets <列表>` | 目标列表，逗号分隔，如 `windows/amd64,linux/amd64` |
 | `-skip-checks` | 跳过 gofmt / go vet |
@@ -120,7 +120,7 @@ dist/
 
 ```bash
 go build -o neoyunhu .
-neoyunhu -version      # 单独构建显示 0.1.0-dev，全量构建会注入实际版本信息
+neoyunhu -version      # 单独构建显示 0.3.0-dev，全量构建会注入实际版本信息
 ```
 
 ## 运行
