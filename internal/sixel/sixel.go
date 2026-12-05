@@ -85,6 +85,51 @@ func Encode(img image.Image, opt Options) (seq string, cols, rows int, err error
 	return encodePixels(pixels, w, h), cols, rows, nil
 }
 
+// EncodeNative quantizes and encodes img at its own pixel size (no scaling to a
+// cell budget). It is used for interactive, pixel-addressed viewers that build
+// an exact-size canvas themselves.
+func EncodeNative(img image.Image, background color.Color) (string, error) {
+	if img == nil {
+		return "", errors.New("sixel: nil image")
+	}
+	bounds := img.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+	if w <= 0 || h <= 0 {
+		return "", errors.New("sixel: empty image")
+	}
+	if background == nil {
+		background = color.Black
+	}
+	bg := color.RGBAModel.Convert(background).(color.RGBA)
+	pixels := make([]uint8, w*h)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			r, g, b, a := img.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
+			if a == 0 {
+				pixels[y*w+x] = quantizeFast(bg.R, bg.G, bg.B)
+				continue
+			}
+			if a < 0xffff {
+				inv := 0xffff - a
+				r = (r*0xffff + uint32(bg.R)*0x101*inv) / 0xffff
+				g = (g*0xffff + uint32(bg.G)*0x101*inv) / 0xffff
+				b = (b*0xffff + uint32(bg.B)*0x101*inv) / 0xffff
+			}
+			pixels[y*w+x] = quantizeFast(uint8(r>>8), uint8(g>>8), uint8(b>>8))
+		}
+	}
+	return encodePixels(pixels, w, h), nil
+}
+
+// quantizeFast maps an RGB triplet to the nearest entry of the 6x6x6 cube,
+// without scanning the palette (the cube levels are evenly spaced).
+func quantizeFast(r, g, b uint8) uint8 {
+	ri := (int(r) + 25) / 51
+	gi := (int(g) + 25) / 51
+	bi := (int(b) + 25) / 51
+	return uint8(ri*36 + gi*6 + bi)
+}
+
 func withDefaults(opt Options) Options {
 	if opt.MaxCols <= 0 {
 		opt.MaxCols = DefaultMaxCols
@@ -128,7 +173,7 @@ func scaleAndQuantize(img image.Image, bounds image.Rectangle, w, h int, bg colo
 			key := uint32(r8)<<16 | uint32(g8)<<8 | uint32(b8)
 			idx, ok := cache[key]
 			if !ok {
-				idx = nearestPalette(r8, g8, b8)
+				idx = quantizeFast(r8, g8, b8)
 				cache[key] = idx
 			}
 			pixels[y*w+x] = idx

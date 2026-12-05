@@ -94,7 +94,7 @@ vendor/                      依赖（提交进仓库，用于离线构建）
 
 - 首次启动（配置里没有 `imageProtocol`）会先问用户选**纯文本**还是 **Sixel**；选择写入 `~/.neoyunhu/config.json` 的 `imageProtocol`（`text` / `sixel`）。默认纯文本始终可用，不要求终端支持 sixel。
 - `internal/sixel` 是纯 Go 编码器（6x6x6 调色板 + RLE）。sixel 只用于两处：登录验证码，以及选中图片消息后按 `b` 打开的全屏图片查看器；**不要**把 sixel DCS 再放回会滚动的消息区——位图不随文字滚动，重绘/裁切会把界面弄乱（曾出现过消息区花屏、侧栏重影）。
-- 全屏查看器用 Bubble Tea 的 `tea.Exec` 临时释放终端（`internal/tui/image_viewer.go`），在普通屏幕上画 sixel（或纯文本时画大图半块字符），按 Enter 后 Bubble Tea 恢复 alt screen 并重绘，因此不会污染主界面。
+- 全屏查看器用 Bubble Tea 的 `tea.Exec` 临时释放终端（`internal/tui/image_viewer.go`）。Sixel 模式用原始模式键盘输入：先按 fit 比例把图片画到一块黑色画布上（降采样用区域平均，放大用最近邻），整屏重发一块 sixel 画布避免残影；`+/-` 缩放、方向键或 `hjkl` 移动、`0` 重置、`q`/Enter 返回，底部状态行显示缩放比例。纯文本模式显示放大的半块图（静态，Enter 返回）。像素画布按 8x16 单元格估算，故意可能小于窗口，宁小勿大（超过窗口会滚动破坏界面）。
 - 聊天图片异步加载：`internal/tui/chat_images.go` 用媒体缓存下载/解码并降采样，按 URL 缓存在 `chatImages`；消息加载和 WS 推送后触发预取，加载完成递增 `msgVersion` 重绘。内联缩略图无论选哪种协议都用 `captchaimg.Render` 画半块字符（最多 12 行），加载中显示占位提示。
 - DCS 行仍不能被当作普通文本处理：`padLine` 和 `screenChrome` 会跳过含 `ESC P` 的行；`vendor/github.com/charmbracelet/bubbletea/standard_renderer.go` 有本地补丁，对含 DCS 的行不做宽度截断、也不追加 erase-to-right（验证码用）。`go mod vendor` 会覆盖该补丁，升级 Bubble Tea 时要重新应用。
 - 纯文本模式的渲染路径（`captchaimg.Render`）和快照测试保持不变。
