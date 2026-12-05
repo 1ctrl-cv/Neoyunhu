@@ -116,15 +116,7 @@ Windows 老版 Console Host（conhost.exe）与普通终端行为不同，以下
 ## Git 约定
 
 - **提交身份**：以当前仓库本地 git 配置（`git config user.name` / `user.email`）为准，不要擅自修改、伪造作者/邮箱，也不要在仓库文档里记录具体身份信息；新克隆按仓库所有者指定的本机配置即可。
-- **提交必须签名**：所有提交（`commit`、`--amend`、`rebase`、`cherry-pick`、`commit-tree`）都必须带有效签名（GPG/OpenPGP）。仓库本地配置应包含可用的 `user.signingkey` 和 `commit.gpgsign=true`：
-
-  ```bash
-  git commit -S -m "..."
-  git -c commit.gpgsign=true rebase ...
-  git commit -S --amend --no-edit
-  ```
-
-  不要使用 `--no-gpg-sign` / `-c commit.gpgsign=false`，也不要提交未签名的 commit。签名私钥只配置在仓库所有者本机，仓库文档里不要记录具体身份或密钥信息。
+- **提交签名（仅仓库所有者本机）**：签名只在仓库所有者自己的机器上要求（本机开启 `commit.gpgsign=true`、配置 `user.signingkey`，提交用 `git commit -S` 等）。**不要要求其他贡献者、其他机器上的 Agent 签名**，也不要因为对方未配置签名密钥而拒绝、改写其未签名提交；签名密钥只配置在所有者本机，仓库文档里不要记录具体身份或密钥信息。
 - 提交信息使用英文 Conventional Commits：`feat:` / `fix:` / `docs:` / `test:` / `build:` / `ci:` / `chore:`。
 - 每个可工作的里程碑提交一次；提交前确认 `git status` 只包含本次改动，不要提交构建产物、临时探针、截图中间文件。
 
