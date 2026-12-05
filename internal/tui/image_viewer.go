@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"io"
 	"math"
 	"os"
@@ -135,9 +136,10 @@ func (v *imageViewer) runSixel() error {
 	zoom := 1.0
 	var panX, panY float64
 	reader := bufio.NewReader(v.stdin())
+	srcRGBA := toRGBAImage(v.img)
 
 	for {
-		if err := v.drawSixelCanvas(canvasW, canvasH, fit*zoom, panX, panY); err != nil {
+		if err := v.drawSixelCanvas(srcRGBA, canvasW, canvasH, fit*zoom, panX, panY); err != nil {
 			return err
 		}
 		v.drawSixelStatus(zoom, bounds.Dx(), bounds.Dy())
@@ -232,16 +234,31 @@ func readByteBlocking(reader *bufio.Reader) (byte, bool) {
 
 // drawSixelCanvas paints the visible window of the image into a black canvas
 // and writes it as one sixel image, replacing the previous frame entirely.
-func (v *imageViewer) drawSixelCanvas(canvasW, canvasH int, scale, panX, panY float64) error {
+// toRGBAImage converts an image to *image.RGBA once, so per-frame panning can
+// sample it through Pix instead of the slow image.Image interface.
+func toRGBAImage(img image.Image) *image.RGBA {
+	if rgba, ok := img.(*image.RGBA); ok {
+		return rgba
+	}
+	b := img.Bounds()
+	dst := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	draw.Draw(dst, dst.Bounds(), img, b.Min, draw.Src)
+	return dst
+}
+
+func (v *imageViewer) drawSixelCanvas(src *image.RGBA, canvasW, canvasH int, scale, panX, panY float64) error {
 	canvas := image.NewRGBA(image.Rect(0, 0, canvasW, canvasH))
-	bg := color.RGBA{A: 255}
+	// Opaque black background: fill one row and copy it down.
+	bgRow := make([]byte, canvasW*4)
+	for i := 0; i < len(bgRow); i += 4 {
+		bgRow[i+3] = 255
+	}
 	for y := 0; y < canvasH; y++ {
-		for x := 0; x < canvasW; x++ {
-			canvas.SetRGBA(x, y, bg)
-		}
+		off := y * canvas.Stride
+		copy(canvas.Pix[off:off+canvasW*4], bgRow)
 	}
 
-	bounds := v.img.Bounds()
+	bounds := src.Bounds()
 	srcW := float64(bounds.Dx())
 	srcH := float64(bounds.Dy())
 	offsetX := (float64(canvasW)-srcW*scale)/2 + panX
@@ -252,20 +269,35 @@ func (v *imageViewer) drawSixelCanvas(canvasW, canvasH int, scale, panX, panY fl
 	y0 := maxInt(0, int(math.Floor(offsetY)))
 	y1 := minInt(canvasH, int(math.Ceil(offsetY+srcH*scale)))
 	for y := y0; y < y1; y++ {
+		fy := (float64(y) + 0.5 - offsetY) / scale
+		if fy < 0 || fy >= srcH {
+			continue
+		}
+		dstOff := y * canvas.Stride
 		for x := x0; x < x1; x++ {
 			fx := (float64(x) + 0.5 - offsetX) / scale
-			fy := (float64(y) + 0.5 - offsetY) / scale
-			if fx < 0 || fy < 0 || fx >= srcW || fy >= srcH {
+			if fx < 0 || fx >= srcW {
 				continue
 			}
 			var c color.RGBA
 			if scale >= 1 {
-				c = color.RGBAModel.Convert(v.img.At(
-					bounds.Min.X+int(fx), bounds.Min.Y+int(fy))).(color.RGBA)
+				sx := bounds.Min.X + int(fx)
+				sy := bounds.Min.Y + int(fy)
+				soff := sy*src.Stride + sx*4
+				c = color.RGBA{
+					R: src.Pix[soff],
+					G: src.Pix[soff+1],
+					B: src.Pix[soff+2],
+					A: src.Pix[soff+3],
+				}
 			} else {
-				c = averageRegion(v.img, bounds, fx, fy, 1/scale)
+				c = averageRegionRGBA(src, fx, fy, 1/scale)
 			}
-			canvas.SetRGBA(x, y, c)
+			doff := dstOff + x*4
+			canvas.Pix[doff] = c.R
+			canvas.Pix[doff+1] = c.G
+			canvas.Pix[doff+2] = c.B
+			canvas.Pix[doff+3] = 255
 		}
 	}
 
@@ -281,7 +313,7 @@ func (v *imageViewer) drawSixelCanvas(canvasW, canvasH int, scale, panX, panY fl
 
 // averageRegion averages a small source region, which gives readable results
 // when the image is shown smaller than its native resolution.
-func averageRegion(img image.Image, bounds image.Rectangle, fx, fy, size float64) color.RGBA {
+func averageRegionRGBA(src *image.RGBA, fx, fy, size float64) color.RGBA {
 	if size < 1 {
 		size = 1
 	}
@@ -295,8 +327,9 @@ func averageRegion(img image.Image, bounds image.Rectangle, fx, fy, size float64
 	if samples > 4 {
 		samples = 4
 	}
+	bounds := src.Bounds()
 	var r, g, b, a uint64
-	count := 0
+	count := uint64(0)
 	step := size / float64(samples)
 	for sy := 0; sy < samples; sy++ {
 		for sx := 0; sx < samples; sx++ {
@@ -305,26 +338,24 @@ func averageRegion(img image.Image, bounds image.Rectangle, fx, fy, size float64
 			if x < 0 || y < 0 || x >= bounds.Dx() || y >= bounds.Dy() {
 				continue
 			}
-			cr, cg, cb, ca := img.At(bounds.Min.X+x, bounds.Min.Y+y).RGBA()
-			r += uint64(cr)
-			g += uint64(cg)
-			b += uint64(cb)
-			a += uint64(ca)
+			off := (bounds.Min.Y+y)*src.Stride + (bounds.Min.X+x)*4
+			r += uint64(src.Pix[off])
+			g += uint64(src.Pix[off+1])
+			b += uint64(src.Pix[off+2])
+			a += uint64(src.Pix[off+3])
 			count++
 		}
 	}
 	if count == 0 {
 		return color.RGBA{A: 255}
 	}
-	n := uint64(count)
 	return color.RGBA{
-		R: uint8((r / n) >> 8),
-		G: uint8((g / n) >> 8),
-		B: uint8((b / n) >> 8),
-		A: uint8((a / n) >> 8),
+		R: uint8(r / count),
+		G: uint8(g / count),
+		B: uint8(b / count),
+		A: uint8(a / count),
 	}
 }
-
 func (v *imageViewer) drawSixelStatus(zoom float64, imgW, imgH int) {
 	status := fmt.Sprintf("缩放 %.0f%% · 图像 %dx%d · 方向键/hjkl 移动视口 · +/- 缩放 · 0 重置 · q/Enter 返回",
 		zoom*100, imgW, imgH)

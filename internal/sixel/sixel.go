@@ -438,19 +438,46 @@ func encodeWithPalette(pixels []uint8, w, h int, pal []color.RGBA) string {
 			percent(p.R), percent(p.G), percent(p.B))
 	}
 
+	// Encode each 6-pixel band by building one bit mask per color in a single
+	// pass over the pixels (instead of rescanning the whole band once per
+	// color, which made large palettes quadratic).
+	masks := make([][]byte, len(pal))
+	minX := make([]int, len(pal))
+	maxX := make([]int, len(pal))
+	bandUsed := make([]bool, len(pal))
 	for y0 := 0; y0 < h; y0 += 6 {
-		bandColors := make([]bool, len(pal))
+		for i := range bandUsed {
+			bandUsed[i] = false
+		}
 		bandHeight := minInt(6, h-y0)
-		for y := y0; y < y0+bandHeight; y++ {
-			for x := 0; x < w; x++ {
-				bandColors[pixels[y*w+x]] = true
+		for x := 0; x < w; x++ {
+			for bit := 0; bit < bandHeight; bit++ {
+				c := pixels[(y0+bit)*w+x]
+				if !bandUsed[c] {
+					bandUsed[c] = true
+					if masks[c] == nil {
+						masks[c] = make([]byte, w)
+					} else {
+						clear(masks[c])
+					}
+					minX[c] = x
+					maxX[c] = x
+				}
+				masks[c][x] |= 1 << bit
+				if x < minX[c] {
+					minX[c] = x
+				}
+				if x > maxX[c] {
+					maxX[c] = x
+				}
 			}
 		}
-		for i, present := range bandColors {
-			if !present {
+		for i := 0; i < len(pal); i++ {
+			if !bandUsed[i] {
 				continue
 			}
 			fmt.Fprintf(&b, "#%d", i)
+			m := masks[i]
 			runChar := byte(0)
 			runLen := 0
 			flush := func() {
@@ -460,14 +487,8 @@ func encodeWithPalette(pixels []uint8, w, h int, pal []color.RGBA) string {
 				writeRepeat(&b, runChar, runLen)
 				runLen = 0
 			}
-			for x := 0; x < w; x++ {
-				bits := 0
-				for bit := 0; bit < bandHeight; bit++ {
-					if pixels[(y0+bit)*w+x] == uint8(i) {
-						bits |= 1 << bit
-					}
-				}
-				ch := byte('?') + byte(bits)
+			for x := minX[i]; x <= maxX[i]; x++ {
+				ch := byte('?') + m[x]
 				if runLen > 0 && ch == runChar {
 					runLen++
 					continue
